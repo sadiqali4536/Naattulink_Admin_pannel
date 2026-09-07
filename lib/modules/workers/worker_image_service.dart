@@ -7,7 +7,6 @@ import '../../../core/imagekit/image_storage_type.dart';
 class WorkerImageService {
   final _service = ImageKitService();
 
-  static const String _folder = 'workers/profile_images/';
 
   /// Uploads a worker profile image to ImageKit.
   Future<ImageKitUploadResult> uploadProfileImage({
@@ -19,16 +18,16 @@ class WorkerImageService {
       storageType: ImageStorageType.workers,
       imageBytes: imageBytes,
       fileName: fileName,
-      folder: _folder,
       onProgress: onProgress,
     );
   }
 
-  /// Deletes a worker profile image from ImageKit using its fileId.
-  Future<void> deleteProfileImage(String fileId) async {
+  /// Deletes a worker profile image from ImageKit using its fileId and the providerId that uploaded it.
+  Future<void> deleteProfileImage(String fileId, String providerId) async {
     await _service.deleteImage(
       storageType: ImageStorageType.workers,
       imageFileId: fileId,
+      providerId: providerId,
     );
   }
 }

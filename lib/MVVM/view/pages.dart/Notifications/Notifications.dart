@@ -4,6 +4,9 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:intl/intl.dart';
 import 'package:swiftclean_admin/MVVM/model/models/admin_model.dart';
 import 'package:swiftclean_admin/MVVM/utils/rbac_session.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:http/http.dart' as http;
+import 'dart:convert';
 
 class Notifications extends StatefulWidget {
   const Notifications({super.key});
@@ -958,6 +961,36 @@ class _NotificationDialogState extends State<_NotificationDialog>
   bool _showIcon = true;
   bool _isDismissible = true;
 
+  List<String> _deepLinkOptions = [];
+
+  String _sanitizeSlug(String title) {
+    return '/' +
+        title
+            .toLowerCase()
+            .replaceAll(RegExp(r'[^a-z0-9\s-]'), '') // Remove punctuation
+            .trim()
+            .replaceAll(RegExp(r'\s+'), '-'); // Replace spaces with single hyphen
+  }
+
+  Future<void> _fetchCategories() async {
+    try {
+      final snap =
+          await FirebaseFirestore.instance.collection('categories').get();
+      final slugs = snap.docs.map((doc) {
+        final title = doc.data()['title'] ?? doc.data()['name'] ?? '';
+        return _sanitizeSlug(title.toString());
+      }).where((s) => s != '/').toList();
+
+      if (mounted) {
+        setState(() {
+          _deepLinkOptions = slugs.toSet().toList();
+        });
+      }
+    } catch (e) {
+      debugPrint("Failed to fetch categories for deep links: $e");
+    }
+  }
+
   final List<String> _audiences = [
     'All Users',
     'Taxi Drivers',
@@ -976,6 +1009,8 @@ class _NotificationDialogState extends State<_NotificationDialog>
       vsync: this,
       initialIndex: widget.initialTab,
     );
+
+    _fetchCategories();
 
     if (widget.document != null) {
       final data = widget.document!.data() as Map<String, dynamic>;
@@ -1192,10 +1227,10 @@ class _NotificationDialogState extends State<_NotificationDialog>
             _imageUrlController,
             hint: 'https://example.com/image.png',
           ),
-          _buildField(
+          _buildDeepLinkField(
             'Deep Link (optional)',
             _deepLinkController,
-            hint: 'e.g. /taxi-drivers',
+            hint: 'e.g. /bus',
           ),
           const SizedBox(height: 4),
           _buildSectionLabel('DELIVERY SETTINGS'),
@@ -1377,6 +1412,106 @@ class _NotificationDialogState extends State<_NotificationDialog>
     );
   }
 
+  Widget _buildDeepLinkField(
+    String label,
+    TextEditingController controller, {
+    String? hint,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            style: const TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: Color(0xFF374151),
+            ),
+          ),
+          const SizedBox(height: 6),
+          RawAutocomplete<String>(
+            textEditingController: controller,
+            focusNode: FocusNode(),
+            optionsBuilder: (TextEditingValue textEditingValue) {
+              if (!textEditingValue.text.startsWith('/')) {
+                return const Iterable<String>.empty();
+              }
+              final query = textEditingValue.text.toLowerCase();
+              return _deepLinkOptions.where((option) {
+                return option.toLowerCase().contains(query);
+              });
+            },
+            fieldViewBuilder: (context, fieldTextEditingController, fieldFocusNode, onFieldSubmitted) {
+              return TextField(
+                controller: fieldTextEditingController,
+                focusNode: fieldFocusNode,
+                decoration: InputDecoration(
+                  hintText: hint,
+                  hintStyle: const TextStyle(color: Colors.black38, fontSize: 13),
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 12,
+                  ),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(8),
+                    borderSide: const BorderSide(color: Colors.black12),
+                  ),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(8),
+                    borderSide: const BorderSide(color: Colors.black12),
+                  ),
+                  focusedBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(8),
+                    borderSide: const BorderSide(
+                      color: Color(0xFFFFC107),
+                      width: 1.5,
+                    ),
+                  ),
+                ),
+              );
+            },
+            optionsViewBuilder: (context, onSelected, options) {
+              return Align(
+                alignment: Alignment.topLeft,
+                child: Material(
+                  elevation: 4,
+                  borderRadius: BorderRadius.circular(8),
+                  child: Container(
+                    width: 300,
+                    constraints: const BoxConstraints(maxHeight: 200),
+                    child: ListView.builder(
+                      padding: EdgeInsets.zero,
+                      shrinkWrap: true,
+                      itemCount: options.length,
+                      itemBuilder: (context, index) {
+                        final option = options.elementAt(index);
+                        return Builder(
+                          builder: (context) {
+                            final bool highlight = AutocompleteHighlightedOption.of(context) == index;
+                            return InkWell(
+                              onTap: () => onSelected(option),
+                              child: Container(
+                                color: highlight ? Colors.grey[200] : Colors.transparent,
+                                padding: const EdgeInsets.all(12),
+                                child: Text(option),
+                              ),
+                            );
+                          }
+                        );
+                      },
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildDropdown(
     String label,
     String value,
@@ -1473,12 +1608,24 @@ class _NotificationDialogState extends State<_NotificationDialog>
     setState(() => _isSending = true);
 
     final bool isPush = _tabController.index == 0;
+
+    // Map UI audience string to backend keys
+    String backendAudience = 'all_users';
+    if (_selectedAudience == 'Workers') {
+      backendAudience = 'all_workers';
+    } else if (_selectedAudience == 'Taxi Drivers' ||
+        _selectedAudience == 'Truck / JCB Drivers') {
+      backendAudience = 'all_drivers';
+    } else if (_selectedAudience != 'All Users') {
+      backendAudience = 'all';
+    }
+
     final Map<String, dynamic> data = {
       'title': _titleController.text.trim(),
       'message': _messageController.text.trim(),
-      'audience': _selectedAudience,
+      'audience': backendAudience,
       'notification_channel': isPush ? 'push' : 'in_app',
-      'status': 'sent',
+      'status': 'pending',
       'created_at': FieldValue.serverTimestamp(),
     };
 
@@ -1494,20 +1641,48 @@ class _NotificationDialogState extends State<_NotificationDialog>
     }
 
     try {
+      String notificationId;
       if (widget.document != null) {
+        notificationId = widget.document!.id;
         await FirebaseFirestore.instance
             .collection('notifications')
-            .doc(widget.document!.id)
+            .doc(notificationId)
             .update(data);
       } else {
-        await FirebaseFirestore.instance.collection('notifications').add(data);
+        final docRef = await FirebaseFirestore.instance
+            .collection('notifications')
+            .add(data);
+        notificationId = docRef.id;
+      }
+
+      if (isPush) {
+        final user = FirebaseAuth.instance.currentUser;
+        final idToken = await user?.getIdToken();
+
+        if (idToken != null) {
+          // Replace with your Vercel production URL later
+          final apiUrl = 'http://localhost:3000/api/send-notification';
+
+          final response = await http.post(
+            Uri.parse(apiUrl),
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': 'Bearer $idToken',
+            },
+            body: jsonEncode({'notificationId': notificationId}),
+          );
+
+          if (response.statusCode != 200) {
+            print('Backend Error: ${response.body}');
+          }
+        }
       }
 
       if (mounted) {
         Navigator.pop(context);
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-            content: Text('Notification sent successfully!'),
+            content: Text('Notification queued successfully!'),
             backgroundColor: Colors.green,
           ),
         );

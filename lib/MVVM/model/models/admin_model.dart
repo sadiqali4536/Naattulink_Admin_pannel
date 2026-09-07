@@ -26,6 +26,8 @@ class Modules {
   static const String business = 'business';
   static const String storeProducts = 'store_products';
   static const String storeOrders = 'store_orders';
+  static const String subscriptionPlans = 'subscription_plans';
+  static const String zones = 'zones';
 }
 
 /// Permission action constants.

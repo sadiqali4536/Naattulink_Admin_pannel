@@ -7,8 +7,6 @@ import '../../../core/imagekit/image_storage_type.dart';
 class ServiceImageService {
   final _service = ImageKitService();
   
-  static const String _folder = 'services/service_images/';
-  static const String _categoryFolder = 'services/categories/';
 
   /// Uploads a service image to ImageKit.
   Future<ImageKitUploadResult> uploadServiceImage({
@@ -20,7 +18,6 @@ class ServiceImageService {
       storageType: ImageStorageType.services,
       imageBytes: imageBytes,
       fileName: fileName,
-      folder: _folder,
       onProgress: onProgress,
     );
   }
@@ -35,43 +32,43 @@ class ServiceImageService {
       storageType: ImageStorageType.services,
       imageBytes: imageBytes,
       fileName: fileName,
-      folder: _categoryFolder,
       onProgress: onProgress,
     );
   }
 
-  /// Deletes a service image from ImageKit using its fileId.
-  Future<void> deleteServiceImage(String fileId) async {
+  /// Deletes a service image from ImageKit using its fileId and the providerId that uploaded it.
+  Future<void> deleteServiceImage(String fileId, String providerId) async {
     await _service.deleteImage(
       storageType: ImageStorageType.services,
       imageFileId: fileId,
+      providerId: providerId,
     );
   }
 
-  /// Deletes a category image from ImageKit using its fileId.
-  Future<void> deleteCategoryImage(String fileId) async {
+  /// Deletes a category image from ImageKit using its fileId and the providerId that uploaded it.
+  Future<void> deleteCategoryImage(String fileId, String providerId) async {
     await _service.deleteImage(
       storageType: ImageStorageType.services,
       imageFileId: fileId,
+      providerId: providerId,
     );
   }
 
   /// Replaces a service image by deleting the old one (if fileId provided) and uploading a new one.
   Future<ImageKitUploadResult> replaceServiceImage({
     required String? oldImageFileId,
+    required String? oldProviderId,
     required Uint8List imageBytes,
     required String fileName,
     void Function(double progress)? onProgress,
   }) async {
-    if (oldImageFileId != null && oldImageFileId.isNotEmpty) {
+    if (oldImageFileId != null && oldImageFileId.isNotEmpty && oldProviderId != null && oldProviderId.isNotEmpty) {
       try {
-        await deleteServiceImage(oldImageFileId);
+        await deleteServiceImage(oldImageFileId, oldProviderId);
       } catch (e) {
-        // Ignore deletion errors to ensure upload still proceeds
         print("Error deleting old service image: $e");
       }
     }
-    
     return await uploadServiceImage(
       imageBytes: imageBytes,
       fileName: fileName,
@@ -79,4 +76,3 @@ class ServiceImageService {
     );
   }
 }
-

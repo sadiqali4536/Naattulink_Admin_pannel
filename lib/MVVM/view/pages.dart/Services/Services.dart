@@ -9,6 +9,9 @@ import 'dart:typed_data';
 import 'dart:async';
 import 'package:swiftclean_admin/modules/services/service_image_service.dart';
 import 'package:swiftclean_admin/MVVM/utils/printer_helper.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:http/http.dart' as http;
+import 'dart:convert';
 
 class ServiceModel {
   final String id;
@@ -23,6 +26,7 @@ class ServiceModel {
   String status;
   final String imageUrl;
   final String? imageFileId;
+  final String? imageProviderId;
 
   ServiceModel({
     required this.id,
@@ -37,6 +41,7 @@ class ServiceModel {
     required this.status,
     required this.imageUrl,
     this.imageFileId,
+    this.imageProviderId,
   });
 
   factory ServiceModel.fromMap(Map<String, dynamic> map, String docId) {
@@ -54,6 +59,7 @@ class ServiceModel {
       status: map['status'] ?? 'Active',
       imageUrl: map['image'] ?? map['imageUrl'] ?? '',
       imageFileId: map['imageFileId'],
+      imageProviderId: map['imageProviderId'],
     );
   }
 }
@@ -618,6 +624,8 @@ class _ServicesState extends State<Services> {
                                                 result.imageUrl;
                                             final String uploadedImageFileId =
                                                 result.imageFileId;
+                                            final String uploadedImageProviderId =
+                                                result.providerId;
 
                                             final double original =
                                                 double.tryParse(
@@ -650,11 +658,54 @@ class _ServicesState extends State<Services> {
                                               'image': uploadedImageUrl,
                                               'imageFileId':
                                                   uploadedImageFileId,
+                                              'imageProviderId':
+                                                  uploadedImageProviderId,
                                               'serviceId': docRef.id,
                                               'createAt':
                                                   FieldValue.serverTimestamp(),
                                               'rating': 5.0,
                                             });
+
+                                            // Trigger Automatic Push Notification
+                                            try {
+                                              final notificationData = {
+                                                'title': 'New Service Available',
+                                                'message': '${nameController.text} is now available. Check it out!',
+                                                'audience': 'all_users',
+                                                'notification_channel': 'push',
+                                                'status': 'pending',
+                                                'created_at': FieldValue.serverTimestamp(),
+                                                'image_url': uploadedImageUrl,
+                                                'deep_link': '/service/${docRef.id}',
+                                                'priority': 'High',
+                                              };
+
+                                              final notifRef = await FirebaseFirestore.instance
+                                                  .collection('notifications')
+                                                  .add(notificationData);
+
+                                              final user = FirebaseAuth.instance.currentUser;
+                                              final idToken = await user?.getIdToken();
+
+                                              if (idToken != null) {
+                                                final apiUrl = 'http://localhost:3000/api/send-notification'; // Adjust for production
+                                                final response = await http.post(
+                                                  Uri.parse(apiUrl),
+                                                  headers: {
+                                                    'Content-Type': 'application/json',
+                                                    'Authorization': 'Bearer $idToken',
+                                                  },
+                                                  body: jsonEncode({'notificationId': notifRef.id}),
+                                                );
+                                                
+                                                if (response.statusCode != 200) {
+                                                  debugPrint('Backend Push Error: ${response.body}');
+                                                }
+                                              }
+                                            } catch (pushError) {
+                                              debugPrint('Push notification failed: $pushError');
+                                              // Do not fail the overall service creation
+                                            }
 
                                             if (context.mounted) {
                                               Navigator.pop(context);
@@ -1236,6 +1287,8 @@ class _ServicesState extends State<Services> {
                                                 service.imageUrl;
                                             String? finalImageFileId =
                                                 service.imageFileId;
+                                            String? finalImageProviderId =
+                                                service.imageProviderId;
 
                                             if (selectedImage != null) {
                                               final String fileName =
@@ -1246,12 +1299,16 @@ class _ServicesState extends State<Services> {
                                                   .replaceServiceImage(
                                                     oldImageFileId:
                                                         finalImageFileId,
+                                                    oldProviderId:
+                                                        finalImageProviderId,
                                                     imageBytes: selectedImage!,
                                                     fileName: fileName,
                                                   );
                                               finalImageUrl = result.imageUrl;
                                               finalImageFileId =
                                                   result.imageFileId;
+                                              finalImageProviderId =
+                                                  result.providerId;
                                             }
 
                                             final double original =
@@ -1292,6 +1349,8 @@ class _ServicesState extends State<Services> {
                                                   finalImageUrl;
                                               updateData['imageFileId'] =
                                                   finalImageFileId;
+                                              updateData['imageProviderId'] =
+                                                  finalImageProviderId;
                                             }
 
                                             await docRef.update(updateData);
@@ -2473,7 +2532,10 @@ class _ServicesState extends State<Services> {
                         srv.imageFileId!.isNotEmpty) {
                       try {
                         final imgService = ServiceImageService();
-                        await imgService.deleteServiceImage(srv.imageFileId!);
+                        await imgService.deleteServiceImage(
+                          srv.imageFileId!,
+                          srv.imageProviderId ?? '',
+                        );
                       } catch (e) {
                         // Ignore image deletion errors to still allow firestore deletion
                         print("Error deleting image from ImageKit: $e");

@@ -7,6 +7,9 @@ import 'package:file_picker/file_picker.dart';
 import 'package:swiftclean_admin/MVVM/model/models/admin_model.dart';
 import 'package:swiftclean_admin/MVVM/utils/rbac_session.dart';
 import 'package:swiftclean_admin/modules/products/product_image_service.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:http/http.dart' as http;
+import 'dart:convert';
 
 class StoreProductModel {
   final String id;
@@ -20,6 +23,7 @@ class StoreProductModel {
   final String unit;
   final String imageUrl;
   final String? imageFileId;
+  final String? imageProviderId;
   final String status;
   final DateTime? createdAt;
   final DateTime? updatedAt;
@@ -36,6 +40,7 @@ class StoreProductModel {
     required this.unit,
     required this.imageUrl,
     this.imageFileId,
+    this.imageProviderId,
     required this.status,
     this.createdAt,
     this.updatedAt,
@@ -55,6 +60,7 @@ class StoreProductModel {
       unit: data['unit'] ?? 'Piece',
       imageUrl: data['imageUrl'] ?? '',
       imageFileId: data['imageFileId'] as String?,
+      imageProviderId: data['imageProviderId'] as String?,
       status: data['status'] ?? 'Active',
       createdAt:
           data['createdAt'] != null
@@ -80,6 +86,8 @@ class StoreProductModel {
       'imageUrl': imageUrl,
       if (imageFileId != null && imageFileId!.isNotEmpty)
         'imageFileId': imageFileId,
+      if (imageProviderId != null && imageProviderId!.isNotEmpty)
+        'imageProviderId': imageProviderId,
       'status': status,
       'createdAt':
           createdAt != null
@@ -393,7 +401,10 @@ class _StoreProductsPageState extends State<StoreProductsPage> {
             .delete();
         if (product.imageFileId != null && product.imageFileId!.isNotEmpty) {
           try {
-            await _productImageService.deleteProductImage(product.imageFileId!);
+            await _productImageService.deleteProductImage(
+              product.imageFileId!,
+              product.imageProviderId ?? '',
+            );
           } catch (e) {
             print("Error deleting image from ImageKit: $e");
           }
@@ -1207,6 +1218,7 @@ class _ProductFormDialogState extends State<_ProductFormDialog> {
   String? _selectedImageName;
   String _imageUrl = "";
   String _imageFileId = "";
+  String _imageProviderId = "";
 
   String _productName = "";
   String _category = "";
@@ -1239,10 +1251,22 @@ class _ProductFormDialogState extends State<_ProductFormDialog> {
       _discountPrice = p.discountPrice;
       _stockQuantity = p.stockQuantity;
       _sku = p.sku;
-      _unit = p.unit;
-      _status = p.status;
+      
+      final validUnits = ["Piece", "Kg", "Pack", "Box", "Litre"];
+      _unit = validUnits.contains(p.unit) ? p.unit : "Piece";
+      
+      final lowerStatus = p.status.toLowerCase();
+      if (lowerStatus == 'active') {
+        _status = 'Active';
+      } else if (lowerStatus == 'inactive') {
+        _status = 'Inactive';
+      } else {
+        _status = 'Active';
+      }
+      
       _imageUrl = p.imageUrl;
       _imageFileId = p.imageFileId ?? '';
+      _imageProviderId = p.imageProviderId ?? '';
     }
   }
 
@@ -1273,7 +1297,7 @@ class _ProductFormDialogState extends State<_ProductFormDialog> {
     // Delete old image from ImageKit if replacing
     if (_imageFileId.isNotEmpty) {
       try {
-        await _productImageService.deleteProductImage(_imageFileId);
+        await _productImageService.deleteProductImage(_imageFileId, _imageProviderId);
       } catch (e) {
         print('Error deleting old product image: $e');
       }
@@ -1286,6 +1310,7 @@ class _ProductFormDialogState extends State<_ProductFormDialog> {
 
     _imageUrl = result.imageUrl;
     _imageFileId = result.imageFileId;
+    _imageProviderId = result.providerId;
   }
 
   Future<void> _saveProduct() async {
@@ -1310,13 +1335,55 @@ class _ProductFormDialogState extends State<_ProductFormDialog> {
         'unit': _unit,
         'imageUrl': _imageUrl,
         'imageFileId': _imageFileId,
+        'imageProviderId': _imageProviderId,
         'status': _status,
         'updatedAt': FieldValue.serverTimestamp(),
       };
 
       if (widget.productToEdit == null) {
         data['createdAt'] = FieldValue.serverTimestamp();
-        await FirebaseFirestore.instance.collection("store_products").add(data);
+        final docRef = await FirebaseFirestore.instance.collection("store_products").add(data);
+        
+        // Trigger Automatic Push Notification
+        try {
+          final notificationData = {
+            'title': 'New Product Available',
+            'message': '$_productName has been added. Check it out!',
+            'audience': 'all_users',
+            'notification_channel': 'push',
+            'status': 'pending',
+            'created_at': FieldValue.serverTimestamp(),
+            'image_url': _imageUrl,
+            'deep_link': '/product/${docRef.id}',
+            'priority': 'High',
+          };
+
+          final notifRef = await FirebaseFirestore.instance
+              .collection('notifications')
+              .add(notificationData);
+
+          final user = FirebaseAuth.instance.currentUser;
+          final idToken = await user?.getIdToken();
+
+          if (idToken != null) {
+            final apiUrl = 'http://localhost:3000/api/send-notification'; // Adjust for production
+            final response = await http.post(
+              Uri.parse(apiUrl),
+              headers: {
+                'Content-Type': 'application/json',
+                'Authorization': 'Bearer $idToken',
+              },
+              body: jsonEncode({'notificationId': notifRef.id}),
+            );
+            
+            if (response.statusCode != 200) {
+              debugPrint('Backend Push Error: ${response.body}');
+            }
+          }
+        } catch (pushError) {
+          debugPrint('Push notification failed: $pushError');
+        }
+
       } else {
         await FirebaseFirestore.instance
             .collection("store_products")

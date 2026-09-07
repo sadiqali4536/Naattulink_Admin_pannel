@@ -34,6 +34,8 @@ import 'package:swiftclean_admin/MVVM/view/pages.dart/Recent Activity/recent_act
 import 'package:swiftclean_admin/MVVM/view/pages.dart/Online Store/store_products.dart';
 import 'package:swiftclean_admin/MVVM/view/pages.dart/Online Store/store_orders.dart';
 import 'package:swiftclean_admin/MVVM/view/pages.dart/Online Store/store_categories.dart';
+import 'package:swiftclean_admin/MVVM/view/pages.dart/Online Store/admin_seller_approval_screen.dart';
+import 'package:swiftclean_admin/MVVM/view/pages.dart/Online Store/subscription_plans.dart';
 
 class NotificationItem {
   final String message;
@@ -473,6 +475,18 @@ class _MobileScaffoldState extends State<MobileScaffold> {
           module: Modules.storeOrders,
           action: Perms.view,
           child: const StoreOrdersPage(),
+        );
+      case "Subscription Plans":
+        return PermissionGuard(
+          module: Modules.subscriptionPlans,
+          action: Perms.view,
+          child: const SubscriptionPlansPage(),
+        );
+      case "Seller Approvals":
+        return PermissionGuard(
+          module: Modules.storeProducts,
+          action: Perms.view,
+          child: const AdminSellerApprovalScreen(),
         );
       case "Products":
         return _buildPlaceholderPage(
@@ -1027,7 +1041,36 @@ class _MobileScaffoldState extends State<MobileScaffold> {
                         isInitiallyExpanded:
                             selectedTile == "Store Products" ||
                             selectedTile == "Manage Category" ||
-                            selectedTile == "Store Orders",
+                            selectedTile == "Store Orders" ||
+                            selectedTile == "Seller Approvals",
+                        trailing: StreamBuilder<QuerySnapshot>(
+                          stream: FirebaseFirestore.instance
+                              .collection('sellers')
+                              .where('registrationStatus', isEqualTo: 'pending_verification')
+                              .snapshots(),
+                          builder: (context, snapshot) {
+                            int count = 0;
+                            if (snapshot.hasData) {
+                              count = snapshot.data!.docs.length;
+                            }
+                            if (count == 0) return const SizedBox.shrink();
+                            return Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFF8B5CF6),
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: Text(
+                                count.toString(),
+                                style: GoogleFonts.inter(
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.bold,
+                                  color: Colors.white,
+                                ),
+                              ),
+                            );
+                          },
+                        ),
                         onTap:
                             () => setState(
                               () =>
@@ -1037,36 +1080,84 @@ class _MobileScaffoldState extends State<MobileScaffold> {
                                           : "Store Orders",
                             ),
                         children: [
-                          if (_can(Modules.storeProducts, Perms.view))
-                            SidebarTile(
-                              title: "Store Products",
-                              icon: Icons.inventory_2_rounded,
-                              isSelected: selectedTile == "Store Products",
-                              onTap: () {
-                                setState(() => selectedTile = "Store Products");
-                                _scaffoldKey.currentState?.closeDrawer();
-                              },
-                            ),
-                          if (_can(Modules.storeProducts, 'manage_categories'))
-                            SidebarTile(
-                              title: "Manage Category",
-                              icon: Icons.category_rounded,
-                              isSelected: selectedTile == "Manage Category",
-                              onTap: () {
-                                setState(() => selectedTile = "Manage Category");
-                                _scaffoldKey.currentState?.closeDrawer();
-                              },
-                            ),
-                          if (_can(Modules.storeOrders, Perms.view))
-                            SidebarTile(
-                              title: "Store Orders",
-                              icon: Icons.shopping_cart_checkout_rounded,
-                              isSelected: selectedTile == "Store Orders",
-                              onTap: () {
-                                setState(() => selectedTile = "Store Orders");
-                                _scaffoldKey.currentState?.closeDrawer();
-                              },
-                            ),
+                                if (_can(Modules.storeProducts, Perms.view))
+                                  SidebarTile(
+                                    title: "Seller Approvals",
+                                    icon: Icons.verified_user_rounded,
+                                    isSelected: selectedTile == "Seller Approvals",
+                                    onTap: () {
+                                      setState(() => selectedTile = "Seller Approvals");
+                                      _scaffoldKey.currentState?.closeDrawer();
+                                    },
+                                    trailing: StreamBuilder<QuerySnapshot>(
+                                      stream: FirebaseFirestore.instance
+                                          .collection('sellers')
+                                          .where('registrationStatus', isEqualTo: 'pending_verification')
+                                          .snapshots(),
+                                      builder: (context, snapshot) {
+                                        int count = 0;
+                                        if (snapshot.hasData) {
+                                          count = snapshot.data!.docs.length;
+                                        }
+                                        if (count == 0) return const SizedBox.shrink();
+                                        return Container(
+                                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                          decoration: BoxDecoration(
+                                            color: const Color(0xFF8B5CF6),
+                                            borderRadius: BorderRadius.circular(10),
+                                          ),
+                                          child: Text(
+                                            count.toString(),
+                                            style: GoogleFonts.inter(
+                                              fontSize: 10,
+                                              fontWeight: FontWeight.bold,
+                                              color: Colors.white,
+                                            ),
+                                          ),
+                                        );
+                                      },
+                                    ),
+                                  ),
+                                if (_can(Modules.storeProducts, Perms.view))
+                                  SidebarTile(
+                                    title: "Store Products",
+                                    icon: Icons.inventory_2_rounded,
+                                    isSelected: selectedTile == "Store Products",
+                                    onTap: () {
+                                      setState(() => selectedTile = "Store Products");
+                                      _scaffoldKey.currentState?.closeDrawer();
+                                    },
+                                  ),
+                                if (_can(Modules.storeProducts, 'manage_categories'))
+                                  SidebarTile(
+                                    title: "Manage Category",
+                                    icon: Icons.category_rounded,
+                                    isSelected: selectedTile == "Manage Category",
+                                    onTap: () {
+                                      setState(() => selectedTile = "Manage Category");
+                                      _scaffoldKey.currentState?.closeDrawer();
+                                    },
+                                  ),
+                                if (_can(Modules.storeOrders, Perms.view))
+                                  SidebarTile(
+                                    title: "Store Orders",
+                                    icon: Icons.shopping_cart_checkout_rounded,
+                                    isSelected: selectedTile == "Store Orders",
+                                    onTap: () {
+                                      setState(() => selectedTile = "Store Orders");
+                                      _scaffoldKey.currentState?.closeDrawer();
+                                    },
+                                  ),
+                                if (_can(Modules.subscriptionPlans, Perms.view))
+                                  SidebarTile(
+                                    title: "Subscription Plans",
+                                    icon: Icons.card_membership_rounded,
+                                    isSelected: selectedTile == "Subscription Plans",
+                                    onTap: () {
+                                      setState(() => selectedTile = "Subscription Plans");
+                                      _scaffoldKey.currentState?.closeDrawer();
+                                    },
+                                  ),
                         ],
                       ),
                     SidebarExpansionTile(

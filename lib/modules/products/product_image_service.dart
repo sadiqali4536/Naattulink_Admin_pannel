@@ -7,7 +7,6 @@ import '../../../core/imagekit/image_storage_type.dart';
 class ProductImageService {
   final _service = ImageKitService();
   
-  static const String _folder = 'products/images/';
 
   /// Uploads a product image to ImageKit.
   Future<ImageKitUploadResult> uploadProductImage({
@@ -19,17 +18,16 @@ class ProductImageService {
       storageType: ImageStorageType.products,
       imageBytes: imageBytes,
       fileName: fileName,
-      folder: _folder,
       onProgress: onProgress,
     );
   }
 
-  /// Deletes a product image from ImageKit using its fileId.
-  Future<void> deleteProductImage(String fileId) async {
+  /// Deletes a product image from ImageKit using its fileId and the providerId that uploaded it.
+  Future<void> deleteProductImage(String fileId, String providerId) async {
     await _service.deleteImage(
       storageType: ImageStorageType.products,
       imageFileId: fileId,
+      providerId: providerId,
     );
   }
 }
-

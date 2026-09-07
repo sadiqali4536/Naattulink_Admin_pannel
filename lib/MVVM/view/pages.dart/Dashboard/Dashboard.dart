@@ -23,6 +23,8 @@ class _DashboardState extends State<Dashboard> {
   int _totalUsers = 0;
   int _totalWorkers = 0;
   int _pendingApprovals = 0;
+  int _sellerApprovals = 0;
+  int _subscriptionPlans = 0;
   int _pendingBookings = 0;
   int _completedBookings = 0;
   int _cancelledBookings = 0;
@@ -481,6 +483,12 @@ class _DashboardState extends State<Dashboard> {
       final taxiThis = Future.value(null);
       final taxiPrev = Future.value(null);
 
+      // 12. Seller Approvals
+      final sellerApprovalsFuture = db.collection('sellers').where('status', isEqualTo: 'Pending').count().get();
+      
+      // 13. Subscription Plans
+      final subscriptionPlansFuture = db.collection('subscription_plans').count().get();
+
       int activeTaxiCount = 0;
       int taxiThisCount = 0;
       int taxiPrevCount = 0;
@@ -845,6 +853,8 @@ class _DashboardState extends State<Dashboard> {
         taxiDriversFuture, // 26
         taxiThis, // 27
         taxiPrev, // 28
+        sellerApprovalsFuture, // 29
+        subscriptionPlansFuture, // 30
       ]);
 
       allBookingsList.sort(
@@ -1009,6 +1019,9 @@ class _DashboardState extends State<Dashboard> {
           final pp = results[8]?.count ?? 0;
           _pendingTrend = hasDateFilter ? calcTrend(pt, pp) : 0.0;
           _pendingTrendPositive = _pendingTrend >= 0;
+
+          _sellerApprovals = results[29]?.count ?? 0;
+          _subscriptionPlans = results[30]?.count ?? 0;
 
           _pendingBookings = pendingCount;
           _pendingBookingsTrend = 0.0;
@@ -1376,6 +1389,33 @@ class _DashboardState extends State<Dashboard> {
           icon: Icons.pending_actions_rounded,
           iconColor: const Color(0xFFF59E0B),
           iconBgColor: const Color(0xFFFEF3C7),
+        ),
+      );
+    }
+
+    if (_session.hasPermission(Modules.storeProducts, Perms.view)) {
+      cards.add(
+        StatsCard(
+          title: "Seller Approvals",
+          value: formatter.format(_sellerApprovals),
+          trendPercentage: "0.0%",
+          trendPeriod: "Pending requests",
+          isPositiveTrend: true,
+          icon: Icons.storefront_rounded,
+          iconColor: const Color(0xFF8B5CF6),
+          iconBgColor: const Color(0xFFEDE9FE),
+        ),
+      );
+      cards.add(
+        StatsCard(
+          title: "Subscription Plans",
+          value: formatter.format(_subscriptionPlans),
+          trendPercentage: "0.0%",
+          trendPeriod: "Total plans",
+          isPositiveTrend: true,
+          icon: Icons.card_membership_rounded,
+          iconColor: const Color(0xFFEC4899),
+          iconBgColor: const Color(0xFFFCE7F3),
         ),
       );
     }

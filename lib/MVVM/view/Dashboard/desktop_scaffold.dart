@@ -14,10 +14,12 @@ import 'package:swiftclean_admin/MVVM/view/pages.dart/Payments/Payments.dart';
 import 'package:swiftclean_admin/MVVM/view/pages.dart/Services/Services.dart';
 import 'package:swiftclean_admin/MVVM/view/pages.dart/Bus Routes/bus_routes.dart';
 import 'package:swiftclean_admin/MVVM/view/pages.dart/Settings/preferences_settings.dart';
+import 'package:swiftclean_admin/MVVM/view/pages.dart/Settings/imagekit_providers.dart';
 import 'package:swiftclean_admin/MVVM/view/pages.dart/Taxi Drivers/taxi_drivers.dart';
 import 'package:swiftclean_admin/MVVM/view/pages.dart/Truck and JCB/truck_and_jcb.dart';
 import 'package:swiftclean_admin/MVVM/view/pages.dart/Healthcare/healthcare.dart';
 import 'package:swiftclean_admin/MVVM/view/pages.dart/Businesses/businesses.dart';
+import 'package:swiftclean_admin/MVVM/view/pages.dart/Zones/zones_page.dart';
 import 'package:swiftclean_admin/MVVM/view/pages.dart/Reports/reports_overview.dart';
 import 'package:swiftclean_admin/MVVM/view/pages.dart/Services/Categories.dart';
 import 'package:swiftclean_admin/MVVM/view/pages.dart/Services/service_reviews.dart';
@@ -35,6 +37,8 @@ import 'package:swiftclean_admin/MVVM/view/pages.dart/Recent Activity/recent_act
 import 'package:swiftclean_admin/MVVM/view/pages.dart/Online Store/store_products.dart';
 import 'package:swiftclean_admin/MVVM/view/pages.dart/Online Store/store_orders.dart';
 import 'package:swiftclean_admin/MVVM/view/pages.dart/Online Store/store_categories.dart';
+import 'package:swiftclean_admin/MVVM/view/pages.dart/Online Store/admin_seller_approval_screen.dart';
+import 'package:swiftclean_admin/MVVM/view/pages.dart/Online Store/subscription_plans.dart';
 
 class NotificationItem {
   final String message;
@@ -188,6 +192,7 @@ class _DesktopScaffoldState extends State<DesktopScaffold> {
     if (_can(Modules.truck, Perms.view)) return "Truck & JCB";
     if (_can(Modules.healthcare, Perms.view)) return "Healthcare";
     if (_can(Modules.business, Perms.view)) return "Businesses";
+    if (_can(Modules.zones, Perms.view)) return "Zones";
     if (_can(Modules.notifications, Perms.view)) return "Notifications";
     if (_can(Modules.reports, Perms.view)) return "Reports";
     if (_can(Modules.settings, Perms.view)) return "Settings";
@@ -278,6 +283,12 @@ class _DesktopScaffoldState extends State<DesktopScaffold> {
           module: Modules.settings,
           action: Perms.view,
           child: const PreferencesSettingsPage(),
+        );
+      case "ImageKit Providers":
+        return PermissionGuard(
+          module: Modules.settings,
+          action: Perms.view,
+          child: const ImageKitProvidersPage(),
         );
       case "Worker Profile":
         return PermissionGuard(
@@ -537,6 +548,24 @@ class _DesktopScaffoldState extends State<DesktopScaffold> {
           module: Modules.storeOrders,
           action: Perms.view,
           child: const StoreOrdersPage(),
+        );
+      case "Subscription Plans":
+        return PermissionGuard(
+          module: Modules.subscriptionPlans,
+          action: Perms.view,
+          child: const SubscriptionPlansPage(),
+        );
+      case "Seller Approvals":
+        return PermissionGuard(
+          module: Modules.storeProducts,
+          action: Perms.view,
+          child: const AdminSellerApprovalScreen(),
+        );
+      case "Zones":
+        return PermissionGuard(
+          module: Modules.zones,
+          action: Perms.view,
+          child: const ZonesPage(),
         );
       default:
         return Center(
@@ -928,7 +957,8 @@ class _DesktopScaffoldState extends State<DesktopScaffold> {
                                   SidebarTile(
                                     title: "On Going Works",
                                     icon: Icons.play_circle_outline_rounded,
-                                    isSelected: selectedTile == "On Going Works",
+                                    isSelected:
+                                        selectedTile == "On Going Works",
                                     onTap:
                                         () => setState(
                                           () => selectedTile = "On Going Works",
@@ -936,10 +966,11 @@ class _DesktopScaffoldState extends State<DesktopScaffold> {
                                     trailing:
                                         ongoingBookingsCount > 0
                                             ? Container(
-                                              padding: const EdgeInsets.symmetric(
-                                                horizontal: 6,
-                                                vertical: 2,
-                                              ),
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                    horizontal: 6,
+                                                    vertical: 2,
+                                                  ),
                                               decoration: BoxDecoration(
                                                 color: const Color(0xFF8B5CF6),
                                                 borderRadius:
@@ -965,7 +996,8 @@ class _DesktopScaffoldState extends State<DesktopScaffold> {
                                     onTap:
                                         () => setState(
                                           () =>
-                                              selectedTile = "Completed Bookings",
+                                              selectedTile =
+                                                  "Completed Bookings",
                                         ),
                                   ),
                                 if (_can(Modules.bookings, 'view_cancelled'))
@@ -977,7 +1009,8 @@ class _DesktopScaffoldState extends State<DesktopScaffold> {
                                     onTap:
                                         () => setState(
                                           () =>
-                                              selectedTile = "Cancelled Bookings",
+                                              selectedTile =
+                                                  "Cancelled Bookings",
                                         ),
                                   ),
                               ],
@@ -1033,14 +1066,53 @@ class _DesktopScaffoldState extends State<DesktopScaffold> {
                             ),
                           // ── Online Store ─────────────────────────────────────────────
                           if (_can(Modules.storeProducts, Perms.view) ||
-                              _can(Modules.storeOrders, Perms.view))
+                              _can(Modules.storeOrders, Perms.view) ||
+                              _can(Modules.subscriptionPlans, Perms.view))
                             SidebarExpansionTile(
                               title: "Online Store",
                               icon: Icons.storefront_rounded,
                               isInitiallyExpanded:
                                   selectedTile == "Store Products" ||
                                   selectedTile == "Manage Category" ||
-                                  selectedTile == "Store Orders",
+                                  selectedTile == "Store Orders" ||
+                                  selectedTile == "Seller Approvals" ||
+                                  selectedTile == "Subscription Plans",
+                              trailing: StreamBuilder<QuerySnapshot>(
+                                stream:
+                                    FirebaseFirestore.instance
+                                        .collection('sellers')
+                                        .where(
+                                          'registrationStatus',
+                                          isEqualTo: 'pending_verification',
+                                        )
+                                        .snapshots(),
+                                builder: (context, snapshot) {
+                                  int count = 0;
+                                  if (snapshot.hasData) {
+                                    count = snapshot.data!.docs.length;
+                                  }
+                                  if (count == 0)
+                                    return const SizedBox.shrink();
+                                  return Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 6,
+                                      vertical: 2,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: const Color(0xFF8B5CF6),
+                                      borderRadius: BorderRadius.circular(10),
+                                    ),
+                                    child: Text(
+                                      count.toString(),
+                                      style: GoogleFonts.inter(
+                                        fontSize: 10,
+                                        fontWeight: FontWeight.bold,
+                                        color: Colors.white,
+                                      ),
+                                    ),
+                                  );
+                                },
+                              ),
                               onTap:
                                   () => setState(
                                     () =>
@@ -1055,6 +1127,57 @@ class _DesktopScaffoldState extends State<DesktopScaffold> {
                               children: [
                                 if (_can(Modules.storeProducts, Perms.view))
                                   SidebarTile(
+                                    title: "Seller Approvals",
+                                    icon: Icons.verified_user_rounded,
+                                    isSelected:
+                                        selectedTile == "Seller Approvals",
+                                    onTap:
+                                        () => setState(
+                                          () =>
+                                              selectedTile = "Seller Approvals",
+                                        ),
+                                    trailing: StreamBuilder<QuerySnapshot>(
+                                      stream:
+                                          FirebaseFirestore.instance
+                                              .collection('sellers')
+                                              .where(
+                                                'registrationStatus',
+                                                isEqualTo:
+                                                    'pending_verification',
+                                              )
+                                              .snapshots(),
+                                      builder: (context, snapshot) {
+                                        int count = 0;
+                                        if (snapshot.hasData) {
+                                          count = snapshot.data!.docs.length;
+                                        }
+                                        if (count == 0)
+                                          return const SizedBox.shrink();
+                                        return Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 6,
+                                            vertical: 2,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: const Color(0xFF8B5CF6),
+                                            borderRadius: BorderRadius.circular(
+                                              10,
+                                            ),
+                                          ),
+                                          child: Text(
+                                            count.toString(),
+                                            style: GoogleFonts.inter(
+                                              fontSize: 10,
+                                              fontWeight: FontWeight.bold,
+                                              color: Colors.white,
+                                            ),
+                                          ),
+                                        );
+                                      },
+                                    ),
+                                  ),
+                                if (_can(Modules.storeProducts, Perms.view))
+                                  SidebarTile(
                                     title: "Store Products",
                                     icon: Icons.inventory_2_rounded,
                                     isSelected:
@@ -1064,14 +1187,19 @@ class _DesktopScaffoldState extends State<DesktopScaffold> {
                                           () => selectedTile = "Store Products",
                                         ),
                                   ),
-                                if (_can(Modules.storeProducts, 'manage_categories'))
+                                if (_can(
+                                  Modules.storeProducts,
+                                  'manage_categories',
+                                ))
                                   SidebarTile(
                                     title: "Manage Category",
                                     icon: Icons.category_rounded,
-                                    isSelected: selectedTile == "Manage Category",
+                                    isSelected:
+                                        selectedTile == "Manage Category",
                                     onTap:
                                         () => setState(
-                                          () => selectedTile = "Manage Category",
+                                          () =>
+                                              selectedTile = "Manage Category",
                                         ),
                                   ),
                                 if (_can(Modules.storeOrders, Perms.view))
@@ -1082,6 +1210,19 @@ class _DesktopScaffoldState extends State<DesktopScaffold> {
                                     onTap:
                                         () => setState(
                                           () => selectedTile = "Store Orders",
+                                        ),
+                                  ),
+                                if (_can(Modules.subscriptionPlans, Perms.view))
+                                  SidebarTile(
+                                    title: "Subscription Plans",
+                                    icon: Icons.card_membership_rounded,
+                                    isSelected:
+                                        selectedTile == "Subscription Plans",
+                                    onTap:
+                                        () => setState(
+                                          () =>
+                                              selectedTile =
+                                                  "Subscription Plans",
                                         ),
                                   ),
                               ],
@@ -1156,6 +1297,14 @@ class _DesktopScaffoldState extends State<DesktopScaffold> {
                                     () => selectedTile = "Businesses",
                                   ),
                             ),
+                          if (_can(Modules.zones, Perms.view))
+                            SidebarTile(
+                              title: "Zones",
+                              icon: Icons.map_rounded,
+                              isSelected: selectedTile == "Zones",
+                              onTap:
+                                  () => setState(() => selectedTile = "Zones"),
+                            ),
                           if (_can(Modules.notifications, Perms.view))
                             SidebarTile(
                               title: "Notifications",
@@ -1183,6 +1332,15 @@ class _DesktopScaffoldState extends State<DesktopScaffold> {
                               onTap:
                                   () =>
                                       setState(() => selectedTile = "Settings"),
+                            ),
+                          if (_can(Modules.settings, Perms.view))
+                            SidebarTile(
+                              title: "ImageKit Providers",
+                              icon: Icons.cloud_sync_rounded,
+                              isSelected: selectedTile == "ImageKit Providers",
+                              onTap:
+                                  () =>
+                                      setState(() => selectedTile = "ImageKit Providers"),
                             ),
                           SidebarTile(
                             title: "Profile",

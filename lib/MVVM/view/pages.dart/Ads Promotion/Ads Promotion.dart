@@ -96,6 +96,7 @@ class AdBanner {
   final String serviceName;
   final String inAppPageId;
   final String inAppPageName;
+  final String imageProviderId;
 
   AdBanner({
     required this.id,
@@ -135,6 +136,7 @@ class AdBanner {
     this.serviceName = '',
     this.inAppPageId = '',
     this.inAppPageName = '',
+    this.imageProviderId = '',
   });
 
   factory AdBanner.fromFirestore(DocumentSnapshot doc) {
@@ -181,6 +183,7 @@ class AdBanner {
       serviceName: data['serviceName'] as String? ?? '',
       inAppPageId: data['inAppPageId'] as String? ?? '',
       inAppPageName: data['inAppPageName'] as String? ?? '',
+      imageProviderId: data['imageProviderId'] as String? ?? '',
     );
   }
 
@@ -224,6 +227,7 @@ class AdBanner {
       'serviceName': serviceName,
       'inAppPageId': inAppPageId,
       'inAppPageName': inAppPageName,
+      'imageProviderId': imageProviderId,
     };
   }
 }
@@ -1852,6 +1856,7 @@ class _AdspromotionState extends State<Adspromotion> {
                                   final service = AdvertisementImageService();
                                   await service.deleteBanner(
                                     banner.imageFileId,
+                                    banner.imageProviderId,
                                   );
                                 }
 
@@ -2046,6 +2051,7 @@ class _AdspromotionState extends State<Adspromotion> {
                     final service = AdvertisementImageService();
                     final uploadResult = await service.replaceBanner(
                       oldImageFileId: bannerImagePath,
+                      oldProviderId: 'admin',
                       imageBytes: optimizedBytes,
                       fileName: file.name,
                       onProgress: (progress) {
@@ -2082,7 +2088,7 @@ class _AdspromotionState extends State<Adspromotion> {
                   if (bannerImagePath != null && bannerImagePath!.isNotEmpty) {
                     final service = AdvertisementImageService();
                     try {
-                      await service.deleteBanner(bannerImagePath!);
+                      await service.deleteBanner(bannerImagePath!, '');
                     } catch (e) {
                       // Ignore ImageKit deletion errors (like file not found)
                       // so we can still clear it from Firestore and UI
@@ -3226,8 +3232,11 @@ class _BannerFormDialogState extends State<BannerFormDialog> {
       String finalProductImageUrl = _currentLocalProductImageUrl ?? '';
 
       String finalImageFileId = widget.existingBanner?.imageFileId ?? '';
+      String finalImageProviderId = widget.existingBanner?.imageProviderId ?? '';
       String finalProductImageFileId =
           widget.existingBanner?.localAdsConfig?['productImageFileId'] ?? '';
+      String finalProductImageProviderId =
+          widget.existingBanner?.localAdsConfig?['productImageProviderId'] ?? '';
 
       // 1. Upload Main Banner Image via ImageKit
       if (_imageBytes != null) {
@@ -3235,6 +3244,7 @@ class _BannerFormDialogState extends State<BannerFormDialog> {
         final service = AdvertisementImageService();
         final result = await service.replaceBanner(
           oldImageFileId: widget.existingBanner?.imageFileId,
+          oldProviderId: widget.existingBanner?.imageProviderId,
           imageBytes: _imageBytes!,
           fileName: _imageName ?? 'banner.png',
           onProgress: (progress) {
@@ -3248,6 +3258,7 @@ class _BannerFormDialogState extends State<BannerFormDialog> {
         );
         finalImageUrl = result.imageUrl;
         finalImageFileId = result.imageFileId;
+        finalImageProviderId = result.providerId;
         debugPrint('DEBUG: ImageKit upload successful. URL: $finalImageUrl');
       }
 
@@ -3259,6 +3270,8 @@ class _BannerFormDialogState extends State<BannerFormDialog> {
         final result = await service.replaceLocalProduct(
           oldImageFileId:
               widget.existingBanner?.localAdsConfig?['productImageFileId'],
+          oldProviderId:
+              widget.existingBanner?.localAdsConfig?['productImageProviderId'],
           imageBytes: _localProductBytes!,
           fileName: _localProductName ?? 'product.png',
           onProgress: (progress) {
@@ -3269,6 +3282,7 @@ class _BannerFormDialogState extends State<BannerFormDialog> {
         );
         finalProductImageUrl = result.imageUrl;
         finalProductImageFileId = result.imageFileId;
+        finalProductImageProviderId = result.providerId;
         debugPrint(
           'DEBUG: Local product ImageKit upload successful. URL: $finalProductImageUrl',
         );
@@ -3309,6 +3323,7 @@ class _BannerFormDialogState extends State<BannerFormDialog> {
           'productName': _localProductNameController.text.trim(),
           'productImageUrl': finalProductImageUrl,
           'productImageFileId': finalProductImageFileId,
+          'productImageProviderId': finalProductImageProviderId,
           'originalPrice':
               double.tryParse(_localOriginalPriceController.text) ?? 0.0,
           'offerPrice': double.tryParse(_localOfferPriceController.text) ?? 0.0,
@@ -3326,6 +3341,7 @@ class _BannerFormDialogState extends State<BannerFormDialog> {
         'imageUrl': finalImageUrl,
         'imagePath': finalImageFileId,
         'imageFileId': finalImageFileId,
+        'imageProviderId': finalImageProviderId,
         'storageType': 'banners',
         'buttonText': resolvedButtonText,
         'bannerAction': _noBannerAction ? 'None' : _selectedBannerAction,
@@ -3983,63 +3999,69 @@ class _BannerFormDialogState extends State<BannerFormDialog> {
         const SizedBox(height: 16),
 
         // No Text Button Checkbox
-        CheckboxListTile(
-          contentPadding: EdgeInsets.zero,
-          title: Text(
-            "No Text Button",
-            style: GoogleFonts.plusJakartaSans(
-              fontSize: 14,
-              fontWeight: FontWeight.bold,
-              color: _AdspromotionState.textDark,
+        Material(
+          color: Colors.transparent,
+          child: CheckboxListTile(
+            contentPadding: EdgeInsets.zero,
+            title: Text(
+              "No Text Button",
+              style: GoogleFonts.plusJakartaSans(
+                fontSize: 14,
+                fontWeight: FontWeight.bold,
+                color: _AdspromotionState.textDark,
+              ),
             ),
-          ),
-          subtitle: Text(
-            "Hides action button in the mobile app. The entire banner becomes clickable.",
-            style: GoogleFonts.plusJakartaSans(
-              fontSize: 11,
-              color: _AdspromotionState.textGrey,
+            subtitle: Text(
+              "Hides action button in the mobile app. The entire banner becomes clickable.",
+              style: GoogleFonts.plusJakartaSans(
+                fontSize: 11,
+                color: _AdspromotionState.textGrey,
+              ),
             ),
+            value: _noTextButton,
+            activeColor: _AdspromotionState.primaryNavy,
+            onChanged: (val) {
+              setState(() {
+                _noTextButton = val ?? false;
+              });
+            },
+            controlAffinity: ListTileControlAffinity.leading,
           ),
-          value: _noTextButton,
-          activeColor: _AdspromotionState.primaryNavy,
-          onChanged: (val) {
-            setState(() {
-              _noTextButton = val ?? false;
-            });
-          },
-          controlAffinity: ListTileControlAffinity.leading,
         ),
         const SizedBox(height: 12),
 
         // No Banner Action Checkbox
-        CheckboxListTile(
-          contentPadding: EdgeInsets.zero,
-          title: Text(
-            "No Banner Action",
-            style: GoogleFonts.plusJakartaSans(
-              fontSize: 14,
-              fontWeight: FontWeight.bold,
-              color: _AdspromotionState.textDark,
+        Material(
+          color: Colors.transparent,
+          child: CheckboxListTile(
+            contentPadding: EdgeInsets.zero,
+            title: Text(
+              "No Banner Action",
+              style: GoogleFonts.plusJakartaSans(
+                fontSize: 14,
+                fontWeight: FontWeight.bold,
+                color: _AdspromotionState.textDark,
+              ),
             ),
-          ),
-          subtitle: Text(
-            "Disables any clicks or CTA actions on this banner.",
-            style: GoogleFonts.plusJakartaSans(
-              fontSize: 11,
-              color: _AdspromotionState.textGrey,
+            subtitle: Text(
+              "Disables any clicks or CTA actions on this banner.",
+              style: GoogleFonts.plusJakartaSans(
+                fontSize: 11,
+                color: _AdspromotionState.textGrey,
+              ),
             ),
+            value: _noBannerAction,
+            activeColor: _AdspromotionState.primaryNavy,
+            onChanged: (val) {
+              setState(() {
+                _noBannerAction = val ?? false;
+                if (_noBannerAction) {
+                  _actionValueController.clear();
+                }
+              });
+            },
+            controlAffinity: ListTileControlAffinity.leading,
           ),
-          value: _noBannerAction,
-          activeColor: _AdspromotionState.primaryNavy,
-          onChanged: (val) {
-            setState(() {
-              _noBannerAction = val ?? false;
-              if (_noBannerAction) {
-                _actionValueController.clear();
-              }
-            });
-          },
-          controlAffinity: ListTileControlAffinity.leading,
         ),
 
         if (!_noBannerAction) ...[
@@ -4912,25 +4934,28 @@ class _BannerFormDialogState extends State<BannerFormDialog> {
         const SizedBox(height: 16),
         if (RbacSession().hasPermission(Modules.advertisement, 'publish_ad') ||
             RbacSession().hasPermission(Modules.advertisement, 'unpublish_ad'))
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: Text(
-              "Status",
-              style: GoogleFonts.plusJakartaSans(
-                fontSize: 14,
-                fontWeight: FontWeight.bold,
+          Material(
+            color: Colors.transparent,
+            child: SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(
+                "Status",
+                style: GoogleFonts.plusJakartaSans(
+                  fontSize: 14,
+                  fontWeight: FontWeight.bold,
+                ),
               ),
-            ),
-            subtitle: Text(
-              "active",
-              style: GoogleFonts.plusJakartaSans(
-                fontSize: 11,
-                color: _AdspromotionState.textGrey,
+              subtitle: Text(
+                "active",
+                style: GoogleFonts.plusJakartaSans(
+                  fontSize: 11,
+                  color: _AdspromotionState.textGrey,
+                ),
               ),
+              value: _isActive,
+              activeThumbColor: _AdspromotionState.primaryNavy,
+              onChanged: (val) => setState(() => _isActive = val),
             ),
-            value: _isActive,
-            activeThumbColor: _AdspromotionState.primaryNavy,
-            onChanged: (val) => setState(() => _isActive = val),
           ),
       ],
     );
@@ -5749,6 +5774,7 @@ class _AdsContactDialogState extends State<AdsContactDialog> {
         final service = AdvertisementImageService();
         final uploadResult = await service.replaceBanner(
           oldImageFileId: _bannerImagePath,
+          oldProviderId: null, // No specific provider ID for this banner in admin panel
           imageBytes: optimizedBytes,
           fileName: file.name,
           onProgress: (progress) {
@@ -5784,7 +5810,7 @@ class _AdsContactDialogState extends State<AdsContactDialog> {
       if (_bannerImagePath != null && _bannerImagePath!.isNotEmpty) {
         final service = AdvertisementImageService();
         try {
-          await service.deleteBanner(_bannerImagePath!);
+          await service.deleteBanner(_bannerImagePath!, '');
         } catch (e) {
           // Ignore ImageKit deletion errors (like file not found)
           // so we can still clear it from Firestore and UI
