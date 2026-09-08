@@ -20,22 +20,22 @@ module.exports = async function handler(req, res) {
   try {
     // 1. Fetch provider details from Firestore to find the secretName
     const doc = await db.collection('imagekit_providers').doc(providerId).get();
-    
+
     if (!doc.exists) {
-       throw new Error(`Provider ${providerId} not found in Firestore`);
+      throw new Error(`Provider ${providerId} not found in Firestore`);
     }
 
     const providerData = doc.data();
     const secretName = providerData.secretName;
 
     if (!secretName) {
-       throw new Error(`Provider ${providerId} is missing secretName configuration`);
+      throw new Error(`Provider ${providerId} is missing secretName configuration`);
     }
 
-    // 2. Look up the private key from environment variables
-    const privateKey = process.env[secretName];
+    // 2. Look up the private key from Firestore or environment variables
+    const privateKey = providerData.privateKey || process.env[secretName];
     if (!privateKey) {
-       throw new Error(`Missing environment variable ${secretName} for provider ${providerId}`);
+      throw new Error(`Missing private key (both from Firestore and environment variable ${secretName}) for provider ${providerId}`);
     }
 
     // 3. Convert private key to Basic Auth format (privateKey + ":")

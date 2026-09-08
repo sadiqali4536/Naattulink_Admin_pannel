@@ -37,16 +37,37 @@ module.exports = async (req, res) => {
     let privateKey = null;
 
     // 3. Fallback logic: iterate through providers in priority order
+    console.log(`[ImageKit Auth] Found ${snapshot.size} enabled providers for storageType: ${storageType}`);
+    
     for (const doc of snapshot.docs) {
       const provider = { id: doc.id, ...doc.data() };
+      console.log(`[ImageKit Auth] Evaluating provider: ${provider.id} | name: ${provider.name} | priority: ${provider.priority}`);
       
-      const pKey = process.env[provider.secretName];
+      // Capacity check
+      const limit = Number(provider.monthlyLimit ?? 0);
+      const usage = Number(provider.usedThisMonth ?? 0);
+      
+      console.log(`[ImageKit Auth] -> limit: ${limit}, usage: ${usage}`);
+      
+      if (limit > 0 && usage >= limit) {
+        console.warn(`[ImageKit Auth] -> SKIPPED: Reached limit (${usage}/${limit})`);
+        continue;
+      }
+      
+      // Check private key
+      const pKey = provider.privateKey || process.env[provider.secretName];
+      const hasKeyInFirestore = !!provider.privateKey;
+      const hasKeyInEnv = !!process.env[provider.secretName];
+      
+      console.log(`[ImageKit Auth] -> hasPrivateKeyInFirestore: ${hasKeyInFirestore}, hasPrivateKeyInEnv: ${hasKeyInEnv}`);
+      
       if (pKey) {
+        console.log(`[ImageKit Auth] -> SELECTED provider: ${provider.id}`);
         selectedProvider = provider;
         privateKey = pKey;
-        break; // Found a healthy provider
+        break; // Found a healthy provider within capacity
       } else {
-        console.warn(`[ImageKit Auth] Missing environment variable ${provider.secretName} for provider ${provider.id}. Falling back to next priority.`);
+        console.warn(`[ImageKit Auth] -> SKIPPED: Missing private key. Firestore privateKey was empty, and process.env.${provider.secretName} was undefined.`);
       }
     }
 
