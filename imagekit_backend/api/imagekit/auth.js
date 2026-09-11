@@ -23,56 +23,80 @@ module.exports = async (req, res) => {
     }
 
     // 2. Fetch providers from Firestore
+    console.log(`[ImageKit Auth] Requested storageType: ${storageType}`);
+
+    // Fetch all providers matching the storageType
     const snapshot = await db.collection('imagekit_providers')
       .where('storageType', '==', storageType)
-      .where('enabled', '==', true)
-      .orderBy('priority', 'asc')
       .get();
 
+    console.log(`[ImageKit Auth] Providers found: ${snapshot.size}`);
+
     if (snapshot.empty) {
-      return res.status(404).json({ error: `No enabled ImageKit provider found for ${storageType}` });
+      return res.status(404).json({ error: `No ImageKit provider found for ${storageType}` });
     }
 
     let selectedProvider = null;
     let privateKey = null;
 
-    // 3. Fallback logic: iterate through providers in priority order
-    console.log(`[ImageKit Auth] Found ${snapshot.size} enabled providers for storageType: ${storageType}`);
-    
-    for (const doc of snapshot.docs) {
-      const provider = { id: doc.id, ...doc.data() };
-      console.log(`[ImageKit Auth] Evaluating provider: ${provider.id} | name: ${provider.name} | priority: ${provider.priority}`);
-      
-      // Capacity check
-      const limit = Number(provider.monthlyLimit ?? 0);
-      const usage = Number(provider.usedThisMonth ?? 0);
-      
-      console.log(`[ImageKit Auth] -> limit: ${limit}, usage: ${usage}`);
-      
-      if (limit > 0 && usage >= limit) {
-        console.warn(`[ImageKit Auth] -> SKIPPED: Reached limit (${usage}/${limit})`);
+    // STEP 4 - Sort by priority ASC
+    const providers = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+    providers.sort((a, b) => {
+      const priorityA = Number(a.priority ?? 999);
+      const priorityB = Number(b.priority ?? 999);
+      return priorityA - priorityB;
+    });
+
+    // Evaluate each provider in priority order
+    for (const provider of providers) {
+      console.log(`[ImageKit Auth] Evaluating provider: ${provider.id}`);
+
+      // STEP 2 - Check provider health
+      console.log(`[ImageKit Auth] -> status: ${provider.status}`);
+      if (provider.status && provider.status !== 'HEALTHY') {
+        console.log(`[ImageKit Auth] -> SKIPPED: status is not HEALTHY`);
         continue;
       }
-      
-      // Check private key
-      const pKey = provider.privateKey || process.env[provider.secretName];
-      const hasKeyInFirestore = !!provider.privateKey;
-      const hasKeyInEnv = !!process.env[provider.secretName];
-      
-      console.log(`[ImageKit Auth] -> hasPrivateKeyInFirestore: ${hasKeyInFirestore}, hasPrivateKeyInEnv: ${hasKeyInEnv}`);
-      
-      if (pKey) {
-        console.log(`[ImageKit Auth] -> SELECTED provider: ${provider.id}`);
-        selectedProvider = provider;
-        privateKey = pKey;
-        break; // Found a healthy provider within capacity
-      } else {
-        console.warn(`[ImageKit Auth] -> SKIPPED: Missing private key. Firestore privateKey was empty, and process.env.${provider.secretName} was undefined.`);
+
+      // STEP 3 - Check enabled
+      console.log(`[ImageKit Auth] -> enabled: ${provider.enabled}`);
+      if (provider.enabled === false) {
+        console.log(`[ImageKit Auth] -> SKIPPED: provider is disabled`);
+        continue;
       }
+
+      console.log(`[ImageKit Auth] -> priority: ${provider.priority}`);
+
+      // STEP 5 - Check monthly capacity
+      const limit = Number(provider.monthlyLimit ?? 0);
+      const usage = Number(provider.usedThisMonth ?? 0);
+      console.log(`[ImageKit Auth] -> limit: ${limit}, usage: ${usage}`);
+
+      if (usage >= limit) {
+        console.log(`[ImageKit Auth] -> SKIPPED: monthly limit reached`);
+        continue;
+      }
+
+      // STEP 6 - Check credentials
+      // Allow fallback to Firestore if env variable is not set
+      const pKey = process.env[provider.secretName] || provider.privateKey;
+      if (pKey) {
+        console.log(`[ImageKit Auth] -> credentials: available`);
+      } else {
+        console.log(`[ImageKit Auth] -> credentials: missing`);
+        console.log(`[ImageKit Auth] -> SKIPPED: credentials missing`);
+        continue;
+      }
+
+      // STEP 7 - Select FIRST valid provider
+      console.log(`[ImageKit Auth] -> SELECTED: ${provider.id}`);
+      selectedProvider = provider;
+      privateKey = pKey;
+      break;
     }
 
     if (!selectedProvider) {
-      return res.status(500).json({ error: `No configured ImageKit credentials for ${storageType} (environment variables missing)` });
+      return res.status(500).json({ error: `No valid configured ImageKit credentials for ${storageType}` });
     }
 
     // 4. Generate Auth Params

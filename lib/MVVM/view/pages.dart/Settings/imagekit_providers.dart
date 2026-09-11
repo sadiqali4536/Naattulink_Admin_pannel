@@ -34,9 +34,10 @@ class _ImageKitProvidersPageState extends State<ImageKitProvidersPage> {
     final isEdit = doc != null;
     final data = isEdit ? doc.data() as Map<String, dynamic> : {};
 
-    String storageType = isEdit
-        ? (data['storageType']?.toString() ?? 'banners')
-        : (preselectedType ?? 'banners');
+    String storageType =
+        isEdit
+            ? (data['storageType']?.toString() ?? 'banners')
+            : (preselectedType ?? 'banners');
 
     int nextIndex = 1;
     if (!isEdit && existingDocs != null) {
@@ -58,7 +59,12 @@ class _ImageKitProvidersPageState extends State<ImageKitProvidersPage> {
     final publicKeyCtrl = TextEditingController(
       text: data['publicKey']?.toString() ?? '',
     );
-    // privateKey is NOT stored in Firestore — it lives in Vercel environment variables (see secretName)
+    final privateKeyCtrl = TextEditingController(
+      text: data['privateKey']?.toString() ?? '',
+    );
+    final emailIdCtrl = TextEditingController(
+      text: data['emailId']?.toString() ?? '',
+    );
     final urlEndpointCtrl = TextEditingController(
       text: data['urlEndpoint']?.toString() ?? '',
     );
@@ -73,9 +79,10 @@ class _ImageKitProvidersPageState extends State<ImageKitProvidersPage> {
         data['secretName']?.toString() ?? '$defaultSecretPrefix$nextIndex';
 
     String existingName = data['name']?.toString() ?? '';
-    String existingNumber = isEdit
-        ? existingName.replaceAll(RegExp(r'[^0-9]'), '')
-        : nextIndex.toString();
+    String existingNumber =
+        isEdit
+            ? existingName.replaceAll(RegExp(r'[^0-9]'), '')
+            : nextIndex.toString();
     final nameCtrl = TextEditingController(text: existingNumber);
 
     String defaultFolder = data['defaultFolder']?.toString() ?? '';
@@ -126,6 +133,14 @@ class _ImageKitProvidersPageState extends State<ImageKitProvidersPage> {
                       ),
                       const SizedBox(height: 16),
 
+                      _buildTextField(
+                        emailIdCtrl,
+                        'Email ID',
+                        'e.g., example@domain.com',
+                        keyboardType: TextInputType.emailAddress,
+                      ),
+                      const SizedBox(height: 16),
+
                       Text(
                         'Storage Type',
                         style: GoogleFonts.inter(
@@ -151,68 +166,11 @@ class _ImageKitProvidersPageState extends State<ImageKitProvidersPage> {
                       ),
 
                       const SizedBox(height: 16),
-                      Container(
-                        padding: const EdgeInsets.all(12),
-                        decoration: BoxDecoration(
-                          color: Colors.orange.shade50,
-                          borderRadius: BorderRadius.circular(8),
-                          border: Border.all(color: Colors.orange.shade200),
-                        ),
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Icon(
-                              Icons.lock_outline,
-                              size: 18,
-                              color: Colors.orange.shade700,
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    'Private Key — Managed via Vercel',
-                                    style: GoogleFonts.inter(
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w600,
-                                      color: Colors.orange.shade800,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 4),
-                                  Text(
-                                    'Add the private key as a Vercel environment variable named:',
-                                    style: GoogleFonts.inter(
-                                      fontSize: 12,
-                                      color: Colors.orange.shade700,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 4),
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 8,
-                                      vertical: 4,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: Colors.orange.shade100,
-                                      borderRadius: BorderRadius.circular(4),
-                                    ),
-                                    child: Text(
-                                      secretName,
-                                      style: GoogleFonts.robotoMono(
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.bold,
-                                        color: Colors.orange.shade900,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
+                      _buildTextField(
+                        privateKeyCtrl,
+                        'Private Key (Saved directly to Firestore)',
+                        'private_...',
                       ),
-
                       const SizedBox(height: 16),
                       _buildTextField(
                         urlEndpointCtrl,
@@ -312,6 +270,8 @@ class _ImageKitProvidersPageState extends State<ImageKitProvidersPage> {
                       'name': formattedName,
                       'storageType': storageType,
                       'publicKey': publicKeyCtrl.text.trim(),
+                      'privateKey': privateKeyCtrl.text.trim(),
+                      'emailId': emailIdCtrl.text.trim(),
                       'urlEndpoint': urlEndpointCtrl.text.trim(),
                       'secretName': secretName,
                       'defaultFolder': folderCtrl.text.trim(),
@@ -403,29 +363,52 @@ class _ImageKitProvidersPageState extends State<ImageKitProvidersPage> {
     if (!_canEdit) return;
     final confirm = await showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Delete Provider?'),
-        content: Text(
-          'Are you sure you want to delete ? This action cannot be undone.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
+      builder:
+          (context) => AlertDialog(
+            title: const Text('Delete Provider?'),
+            content: Text(
+              'Are you sure you want to delete ? This action cannot be undone.',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context, false),
+                child: const Text('Cancel'),
+              ),
+              ElevatedButton(
+                style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
+                onPressed: () => Navigator.pop(context, true),
+                child: const Text(
+                  'Delete',
+                  style: TextStyle(color: Colors.white),
+                ),
+              ),
+            ],
           ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Delete', style: TextStyle(color: Colors.white)),
-          ),
-        ],
-      ),
     );
     if (confirm == true) {
-      await FirebaseFirestore.instance
-          .collection('imagekit_providers')
-          .doc(doc.id)
-          .delete();
+      try {
+        await FirebaseFirestore.instance
+            .collection('imagekit_providers')
+            .doc(doc.id)
+            .delete();
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Provider deleted successfully!'),
+              backgroundColor: Colors.green,
+            ),
+          );
+        }
+      } catch (e) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('Error deleting provider: $e'),
+              backgroundColor: Colors.red,
+            ),
+          );
+        }
+      }
     }
   }
 
@@ -494,9 +477,10 @@ class _ImageKitProvidersPageState extends State<ImageKitProvidersPage> {
           const SizedBox(height: 32),
           Expanded(
             child: StreamBuilder<QuerySnapshot>(
-              stream: FirebaseFirestore.instance
-                  .collection('imagekit_providers')
-                  .snapshots(),
+              stream:
+                  FirebaseFirestore.instance
+                      .collection('imagekit_providers')
+                      .snapshots(),
               builder: (context, snapshot) {
                 if (snapshot.hasError) return Center(child: Text('Error: '));
                 if (snapshot.connectionState == ConnectionState.waiting)
@@ -515,15 +499,17 @@ class _ImageKitProvidersPageState extends State<ImageKitProvidersPage> {
                         color: Colors.orange,
                         icon: Icons.image,
                         docs: docs,
-                        onAdd: (type, existing) => _showProviderDialog(
-                          preselectedType: type,
-                          existingDocs: existing,
-                        ),
-                        onEdit: (doc, type, existing) => _showProviderDialog(
-                          doc: doc,
-                          preselectedType: type,
-                          existingDocs: existing,
-                        ),
+                        onAdd:
+                            (type, existing) => _showProviderDialog(
+                              preselectedType: type,
+                              existingDocs: existing,
+                            ),
+                        onEdit:
+                            (doc, type, existing) => _showProviderDialog(
+                              doc: doc,
+                              preselectedType: type,
+                              existingDocs: existing,
+                            ),
                         onToggle: _toggleEnabled,
                         onDelete: _deleteProvider,
                         canEdit: _canEdit,
@@ -536,15 +522,17 @@ class _ImageKitProvidersPageState extends State<ImageKitProvidersPage> {
                         color: Colors.deepPurpleAccent,
                         icon: Icons.inventory_2,
                         docs: docs,
-                        onAdd: (type, existing) => _showProviderDialog(
-                          preselectedType: type,
-                          existingDocs: existing,
-                        ),
-                        onEdit: (doc, type, existing) => _showProviderDialog(
-                          doc: doc,
-                          preselectedType: type,
-                          existingDocs: existing,
-                        ),
+                        onAdd:
+                            (type, existing) => _showProviderDialog(
+                              preselectedType: type,
+                              existingDocs: existing,
+                            ),
+                        onEdit:
+                            (doc, type, existing) => _showProviderDialog(
+                              doc: doc,
+                              preselectedType: type,
+                              existingDocs: existing,
+                            ),
                         onToggle: _toggleEnabled,
                         onDelete: _deleteProvider,
                         canEdit: _canEdit,
@@ -557,15 +545,17 @@ class _ImageKitProvidersPageState extends State<ImageKitProvidersPage> {
                         color: AppColors.primary,
                         icon: Icons.settings,
                         docs: docs,
-                        onAdd: (type, existing) => _showProviderDialog(
-                          preselectedType: type,
-                          existingDocs: existing,
-                        ),
-                        onEdit: (doc, type, existing) => _showProviderDialog(
-                          doc: doc,
-                          preselectedType: type,
-                          existingDocs: existing,
-                        ),
+                        onAdd:
+                            (type, existing) => _showProviderDialog(
+                              preselectedType: type,
+                              existingDocs: existing,
+                            ),
+                        onEdit:
+                            (doc, type, existing) => _showProviderDialog(
+                              doc: doc,
+                              preselectedType: type,
+                              existingDocs: existing,
+                            ),
                         onToggle: _toggleEnabled,
                         onDelete: _deleteProvider,
                         canEdit: _canEdit,
@@ -578,15 +568,17 @@ class _ImageKitProvidersPageState extends State<ImageKitProvidersPage> {
                         color: Colors.teal,
                         icon: Icons.people,
                         docs: docs,
-                        onAdd: (type, existing) => _showProviderDialog(
-                          preselectedType: type,
-                          existingDocs: existing,
-                        ),
-                        onEdit: (doc, type, existing) => _showProviderDialog(
-                          doc: doc,
-                          preselectedType: type,
-                          existingDocs: existing,
-                        ),
+                        onAdd:
+                            (type, existing) => _showProviderDialog(
+                              preselectedType: type,
+                              existingDocs: existing,
+                            ),
+                        onEdit:
+                            (doc, type, existing) => _showProviderDialog(
+                              doc: doc,
+                              preselectedType: type,
+                              existingDocs: existing,
+                            ),
                         onToggle: _toggleEnabled,
                         onDelete: _deleteProvider,
                         canEdit: _canEdit,
@@ -599,15 +591,17 @@ class _ImageKitProvidersPageState extends State<ImageKitProvidersPage> {
                         color: Colors.pink,
                         icon: Icons.storefront,
                         docs: docs,
-                        onAdd: (type, existing) => _showProviderDialog(
-                          preselectedType: type,
-                          existingDocs: existing,
-                        ),
-                        onEdit: (doc, type, existing) => _showProviderDialog(
-                          doc: doc,
-                          preselectedType: type,
-                          existingDocs: existing,
-                        ),
+                        onAdd:
+                            (type, existing) => _showProviderDialog(
+                              preselectedType: type,
+                              existingDocs: existing,
+                            ),
+                        onEdit:
+                            (doc, type, existing) => _showProviderDialog(
+                              doc: doc,
+                              preselectedType: type,
+                              existingDocs: existing,
+                            ),
                         onToggle: _toggleEnabled,
                         onDelete: _deleteProvider,
                         canEdit: _canEdit,
@@ -667,14 +661,19 @@ class _ProviderGroupCardState extends State<ProviderGroupCard> {
 
   @override
   Widget build(BuildContext context) {
-    final typeDocs = widget.docs.where((d) {
-      final data = d.data() as Map<String, dynamic>;
-      return data['storageType'] == widget.type;
-    }).toList();
+    final typeDocs =
+        widget.docs.where((d) {
+          final data = d.data() as Map<String, dynamic>;
+          return data['storageType'] == widget.type;
+        }).toList();
 
     typeDocs.sort((a, b) {
-      final pA = (a.data() as Map<String, dynamic>)['priority'] ?? 999;
-      final pB = (b.data() as Map<String, dynamic>)['priority'] ?? 999;
+      final dataA = a.data() as Map<String, dynamic>;
+      final dataB = b.data() as Map<String, dynamic>;
+
+      final pA = int.tryParse(dataA['priority']?.toString() ?? '999') ?? 999;
+      final pB = int.tryParse(dataB['priority']?.toString() ?? '999') ?? 999;
+
       return pA.compareTo(pB);
     });
 
@@ -690,16 +689,18 @@ class _ProviderGroupCardState extends State<ProviderGroupCard> {
           // Header
           InkWell(
             onTap: () => setState(() => _isExpanded = !_isExpanded),
-            borderRadius: _isExpanded
-                ? const BorderRadius.vertical(top: Radius.circular(12))
-                : BorderRadius.circular(12),
+            borderRadius:
+                _isExpanded
+                    ? const BorderRadius.vertical(top: Radius.circular(12))
+                    : BorderRadius.circular(12),
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
               decoration: BoxDecoration(
                 color: widget.color.withValues(alpha: 0.05),
-                borderRadius: _isExpanded
-                    ? const BorderRadius.vertical(top: Radius.circular(12))
-                    : BorderRadius.circular(12),
+                borderRadius:
+                    _isExpanded
+                        ? const BorderRadius.vertical(top: Radius.circular(12))
+                        : BorderRadius.circular(12),
               ),
               child: Row(
                 children: [
@@ -818,6 +819,7 @@ class _ProviderGroupCardState extends State<ProviderGroupCard> {
                     columns: const [
                       DataColumn(label: Text('#')),
                       DataColumn(label: Text('Account Name')),
+                      DataColumn(label: Text('Email ID')),
                       DataColumn(label: Text('Document ID')),
                       DataColumn(label: Text('Storage Type')),
                       DataColumn(label: Text('Priority')),
@@ -877,6 +879,12 @@ class _ProviderGroupCardState extends State<ProviderGroupCard> {
                                   ),
                                 ),
                               ],
+                            ),
+                          ),
+                          DataCell(
+                            Text(
+                              data['emailId']?.toString() ?? '',
+                              style: GoogleFonts.inter(color: Colors.grey[800]),
                             ),
                           ),
                           DataCell(
@@ -976,9 +984,10 @@ class _ProviderGroupCardState extends State<ProviderGroupCard> {
                               scale: 0.8,
                               child: Switch(
                                 value: isEnabled,
-                                onChanged: widget.canEdit
-                                    ? (val) => widget.onToggle(doc)
-                                    : null,
+                                onChanged:
+                                    widget.canEdit
+                                        ? (val) => widget.onToggle(doc)
+                                        : null,
                                 activeColor: Colors.white,
                                 activeTrackColor: Colors.green,
                               ),
@@ -995,13 +1004,14 @@ class _ProviderGroupCardState extends State<ProviderGroupCard> {
                                     color: Colors.blue,
                                   ),
                                   tooltip: 'Edit',
-                                  onPressed: widget.canEdit
-                                      ? () => widget.onEdit(
-                                          doc,
-                                          widget.type,
-                                          typeDocs,
-                                        )
-                                      : null,
+                                  onPressed:
+                                      widget.canEdit
+                                          ? () => widget.onEdit(
+                                            doc,
+                                            widget.type,
+                                            typeDocs,
+                                          )
+                                          : null,
                                 ),
                                 PopupMenuButton<String>(
                                   color: Colors.white,
@@ -1016,25 +1026,28 @@ class _ProviderGroupCardState extends State<ProviderGroupCard> {
                                       widget.onDelete(doc);
                                     }
                                   },
-                                  itemBuilder: (context) => [
-                                    const PopupMenuItem(
-                                      value: 'delete',
-                                      child: Row(
-                                        children: [
-                                          Icon(
-                                            Icons.delete,
-                                            color: Colors.red,
-                                            size: 18,
+                                  itemBuilder:
+                                      (context) => [
+                                        const PopupMenuItem(
+                                          value: 'delete',
+                                          child: Row(
+                                            children: [
+                                              Icon(
+                                                Icons.delete,
+                                                color: Colors.red,
+                                                size: 18,
+                                              ),
+                                              SizedBox(width: 8),
+                                              Text(
+                                                'Delete',
+                                                style: TextStyle(
+                                                  color: Colors.red,
+                                                ),
+                                              ),
+                                            ],
                                           ),
-                                          SizedBox(width: 8),
-                                          Text(
-                                            'Delete',
-                                            style: TextStyle(color: Colors.red),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ],
+                                        ),
+                                      ],
                                 ),
                               ],
                             ),

@@ -22,7 +22,9 @@ class ImageKitService {
   }) async {
     try {
       // 1. Get Auth credentials from backend
-      final authUri = Uri.parse('${ApiConfig.imageKitApi}/auth?storageType=${storageType.name}');
+      final authUri = Uri.parse(
+        '${ApiConfig.imageKitApi}/auth?storageType=${storageType.name}',
+      );
       final authResponse = await http.get(authUri);
 
       if (authResponse.statusCode != 200) {
@@ -37,11 +39,16 @@ class ImageKitService {
       final providerId = authData['providerId'] as String;
       final defaultFolder = authData['defaultFolder'] as String;
 
+      log('[ImageKit] storageType: ${storageType.name}');
+      log('[ImageKit] providerId: $providerId');
+      log('[ImageKit] publicKey: $publicKey');
+
       // 2. Upload image using retrieved auth params
       final service = ImageKitBaseService();
       final uploadFolder = folder ?? defaultFolder;
       final safeName = service.generateFileName(fileName, storageType.name);
 
+      log('[ImageKit] upload started');
       final result = await service.uploadImage(
         imageBytes: imageBytes,
         fileName: safeName,
@@ -53,6 +60,22 @@ class ImageKitService {
         providerId: providerId,
         onProgress: onProgress,
       );
+      log('[ImageKit] upload completed');
+
+      // 3. Securely log the upload on the backend
+      try {
+        final logUri = Uri.parse('${ApiConfig.imageKitApi}/logUpload');
+        await http.post(
+          logUri,
+          headers: {'Content-Type': 'application/json'},
+          body: jsonEncode({
+            'providerId': providerId,
+            'fileId': result.imageFileId,
+          }),
+        );
+      } catch (logError) {
+        log('Failed to log upload for usage tracking: $logError');
+      }
 
       _logOperation(
         operation: 'UPLOAD',
@@ -107,7 +130,9 @@ class ImageKitService {
       );
 
       if (retryCount < 2) {
-        log('Retrying delete operation for file $imageFileId... (Attempt ${retryCount + 1})');
+        log(
+          'Retrying delete operation for file $imageFileId... (Attempt ${retryCount + 1})',
+        );
         await Future.delayed(const Duration(seconds: 2));
         return deleteImage(
           storageType: storageType,

@@ -10,6 +10,7 @@ import 'package:swiftclean_admin/modules/products/product_image_service.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:http/http.dart' as http;
 import 'dart:convert';
+import '../../seller/widgets/product/product_form_dialog.dart';
 
 class StoreProductModel {
   final String id;
@@ -28,6 +29,33 @@ class StoreProductModel {
   final DateTime? createdAt;
   final DateTime? updatedAt;
 
+  // NEW FIELDS
+  final String brand;
+  final String categoryId;
+  final String categoryName;
+  final String subcategory;
+  final String subcategoryId;
+  final String subcategoryName;
+  final String coverImage;
+  final Map<String, dynamic>? delivery;
+  final double deliveryCharge;
+  final String dimensions;
+  final String estimatedDeliveryTime;
+  final String? returnPolicy;
+  final double? weight;
+  final bool hasVariants;
+  final List<dynamic>? imageMetadata;
+  final List<dynamic>? images;
+  final String ownerId;
+  final String sellerId;
+  final String? storeId;
+  final String productTypeId;
+  final String productTypeName;
+  final Map<String, dynamic>? rating;
+  final Map<String, dynamic>? specifications;
+  final List<dynamic>? variantAttributes;
+  final List<dynamic>? variants;
+
   StoreProductModel({
     required this.id,
     required this.productName,
@@ -44,6 +72,31 @@ class StoreProductModel {
     required this.status,
     this.createdAt,
     this.updatedAt,
+    this.brand = '',
+    this.categoryId = '',
+    this.categoryName = '',
+    this.subcategory = '',
+    this.subcategoryId = '',
+    this.subcategoryName = '',
+    this.coverImage = '',
+    this.delivery,
+    this.deliveryCharge = 0.0,
+    this.dimensions = '',
+    this.estimatedDeliveryTime = '',
+    this.returnPolicy,
+    this.weight,
+    this.hasVariants = false,
+    this.imageMetadata,
+    this.images,
+    this.ownerId = '',
+    this.sellerId = '',
+    this.storeId,
+    this.productTypeId = '',
+    this.productTypeName = '',
+    this.rating,
+    this.specifications,
+    this.variantAttributes,
+    this.variants,
   });
 
   factory StoreProductModel.fromFirestore(DocumentSnapshot doc) {
@@ -70,6 +123,32 @@ class StoreProductModel {
           data['updatedAt'] != null
               ? (data['updatedAt'] as Timestamp).toDate()
               : null,
+      brand: data['brand'] ?? '',
+      categoryId: data['categoryId'] ?? '',
+      categoryName: data['categoryName'] ?? '',
+      subcategory: data['subcategory'] ?? '',
+      subcategoryId: data['subcategoryId'] ?? '',
+      subcategoryName: data['subcategoryName'] ?? '',
+      coverImage: data['coverImage'] ?? '',
+      delivery: data['delivery'] as Map<String, dynamic>?,
+      deliveryCharge: (data['deliveryCharge'] ?? 0.0).toDouble(),
+      dimensions: data['dimensions'] ?? '',
+      estimatedDeliveryTime: data['estimatedDeliveryTime'] ?? '',
+      returnPolicy: data['returnPolicy'] as String?,
+      weight:
+          data['weight'] != null ? (data['weight'] as num).toDouble() : null,
+      hasVariants: data['hasVariants'] ?? false,
+      imageMetadata: data['imageMetadata'] as List<dynamic>?,
+      images: data['images'] as List<dynamic>?,
+      ownerId: data['ownerId'] ?? '',
+      sellerId: data['sellerId'] ?? '',
+      storeId: data['storeId'] as String?,
+      productTypeId: data['productTypeId'] ?? '',
+      productTypeName: data['productTypeName'] ?? '',
+      rating: data['rating'] as Map<String, dynamic>?,
+      specifications: data['specifications'] as Map<String, dynamic>?,
+      variantAttributes: data['variantAttributes'] as List<dynamic>?,
+      variants: data['variants'] as List<dynamic>?,
     );
   }
 
@@ -97,6 +176,31 @@ class StoreProductModel {
           updatedAt != null
               ? Timestamp.fromDate(updatedAt!)
               : FieldValue.serverTimestamp(),
+      'brand': brand,
+      'categoryId': categoryId,
+      'categoryName': categoryName,
+      'subcategory': subcategory,
+      'subcategoryId': subcategoryId,
+      'subcategoryName': subcategoryName,
+      'coverImage': coverImage,
+      if (delivery != null) 'delivery': delivery,
+      'deliveryCharge': deliveryCharge,
+      'dimensions': dimensions,
+      'estimatedDeliveryTime': estimatedDeliveryTime,
+      if (returnPolicy != null) 'returnPolicy': returnPolicy,
+      if (weight != null) 'weight': weight,
+      'hasVariants': hasVariants,
+      if (imageMetadata != null) 'imageMetadata': imageMetadata,
+      if (images != null) 'images': images,
+      'ownerId': ownerId,
+      'sellerId': sellerId,
+      if (storeId != null) 'storeId': storeId,
+      'productTypeId': productTypeId,
+      'productTypeName': productTypeName,
+      if (rating != null) 'rating': rating,
+      if (specifications != null) 'specifications': specifications,
+      if (variantAttributes != null) 'variantAttributes': variantAttributes,
+      if (variants != null) 'variants': variants,
     };
   }
 }
@@ -349,7 +453,7 @@ class _StoreProductsPageState extends State<StoreProductsPage> {
       context: context,
       barrierDismissible: false,
       builder:
-          (dialogContext) => _ProductFormDialog(
+          (dialogContext) => ProductFormDialog(
             productToEdit: productToEdit,
             categories: _categories,
             onSaved: () {
@@ -1105,6 +1209,13 @@ class _StoreProductsPageState extends State<StoreProductsPage> {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
+        IconButton(
+          icon: const Icon(Icons.remove_red_eye_outlined, size: 20),
+          color: const Color(0xFF64748B),
+          tooltip: "View Details",
+          onPressed: () => _showProductDetailsModal(product),
+          splashRadius: 20,
+        ),
         if (_can(Perms.edit))
           IconButton(
             icon: const Icon(Icons.edit_outlined, size: 20),
@@ -1122,6 +1233,183 @@ class _StoreProductsPageState extends State<StoreProductsPage> {
             splashRadius: 20,
           ),
       ],
+    );
+  }
+
+  void _showProductDetailsModal(StoreProductModel product) {
+    showDialog(
+      context: context,
+      builder: (context) {
+        return Dialog(
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+          ),
+          child: Container(
+            width: 600,
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.of(context).size.height * 0.85,
+            ),
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      "Product Details",
+                      style: GoogleFonts.inter(
+                        fontSize: 20,
+                        fontWeight: FontWeight.bold,
+                        color: const Color(0xFF1E293B),
+                      ),
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.close),
+                      onPressed: () => Navigator.pop(context),
+                    ),
+                  ],
+                ),
+                const Divider(),
+                Expanded(
+                  child: SingleChildScrollView(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        // Basic Info
+                        _buildDetailRow("Name", product.productName),
+                        if (product.brand.isNotEmpty)
+                          _buildDetailRow("Brand", product.brand),
+                        _buildDetailRow(
+                          "Category",
+                          "${product.category} > ${product.subcategory}",
+                        ),
+                        _buildDetailRow(
+                          "Price",
+                          "₹${product.price} (Selling: ₹${product.discountPrice})",
+                        ),
+                        _buildDetailRow(
+                          "Total Stock",
+                          "${product.stockQuantity}",
+                        ),
+                        if (product.sku.isNotEmpty)
+                          _buildDetailRow("SKU", product.sku),
+                        _buildDetailRow("Status", product.status),
+                        if (product.description.isNotEmpty)
+                          _buildDetailRow("Description", product.description),
+                        const SizedBox(height: 16),
+
+                        // Delivery
+                        Text(
+                          "Delivery & Return",
+                          style: GoogleFonts.inter(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 16,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        _buildDetailRow(
+                          "Delivery Charge",
+                          product.deliveryCharge > 0
+                              ? "₹${product.deliveryCharge}"
+                              : "Free Shipping",
+                        ),
+                        if (product.delivery != null &&
+                            product.delivery!.containsKey('paymentOption'))
+                          _buildDetailRow(
+                            "Payment Option",
+                            product.delivery!['paymentOption'],
+                          ),
+                        _buildDetailRow(
+                          "Return Policy",
+                          product.returnPolicy ?? "Return available",
+                        ),
+
+                        const SizedBox(height: 16),
+                        // Variants
+                        if (product.hasVariants &&
+                            product.variants != null &&
+                            product.variants!.isNotEmpty) ...[
+                          Text(
+                            "Variants",
+                            style: GoogleFonts.inter(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 16,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          ...product.variants!.map((v) {
+                            final attrs = v['attributes'] as Map? ?? {};
+                            final attrString = attrs.entries
+                                .map((e) => "${e.key}: ${e.value}")
+                                .join(", ");
+                            return Container(
+                              margin: const EdgeInsets.only(bottom: 8),
+                              padding: const EdgeInsets.all(12),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFF8FAFC),
+                                borderRadius: BorderRadius.circular(8),
+                                border: Border.all(
+                                  color: const Color(0xFFE2E8F0),
+                                ),
+                              ),
+                              child: Row(
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceBetween,
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      attrString,
+                                      style: GoogleFonts.inter(
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ),
+                                  Text(
+                                    "Stock: ${v['stockQuantity']} | ₹${v['price']}",
+                                    style: GoogleFonts.inter(),
+                                  ),
+                                ],
+                              ),
+                            );
+                          }).toList(),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildDetailRow(String label, String value) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 140,
+            child: Text(
+              label,
+              style: GoogleFonts.inter(
+                color: const Color(0xFF64748B),
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ),
+          Expanded(
+            child: Text(
+              value,
+              style: GoogleFonts.inter(color: const Color(0xFF1E293B)),
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -1190,722 +1478,6 @@ class _StoreProductsPageState extends State<StoreProductsPage> {
             ),
         ],
       ),
-    );
-  }
-}
-
-class _ProductFormDialog extends StatefulWidget {
-  final StoreProductModel? productToEdit;
-  final VoidCallback onSaved;
-  final List<String> categories;
-
-  const _ProductFormDialog({
-    this.productToEdit,
-    required this.onSaved,
-    required this.categories,
-  });
-
-  @override
-  State<_ProductFormDialog> createState() => _ProductFormDialogState();
-}
-
-class _ProductFormDialogState extends State<_ProductFormDialog> {
-  final _formKey = GlobalKey<FormState>();
-  final _productImageService = ProductImageService();
-
-  bool _isLoading = false;
-  Uint8List? _selectedImageBytes;
-  String? _selectedImageName;
-  String _imageUrl = "";
-  String _imageFileId = "";
-  String _imageProviderId = "";
-
-  String _productName = "";
-  String _category = "";
-  String _description = "";
-  double _price = 0.0;
-  double _discountPrice = 0.0;
-  int _stockQuantity = 0;
-  String _sku = "";
-  String _unit = "Piece";
-  String _status = "Active";
-
-  @override
-  void initState() {
-    super.initState();
-    if (widget.categories.isNotEmpty) {
-      _category = widget.categories.first;
-    }
-    if (widget.productToEdit != null) {
-      final p = widget.productToEdit!;
-      _productName = p.productName;
-      _category =
-          widget.categories.contains(p.category)
-              ? p.category
-              : (widget.categories.isNotEmpty
-                  ? widget.categories.first
-                  : p.category);
-      if (_category.isEmpty) _category = p.category;
-      _description = p.description;
-      _price = p.price;
-      _discountPrice = p.discountPrice;
-      _stockQuantity = p.stockQuantity;
-      _sku = p.sku;
-      
-      final validUnits = ["Piece", "Kg", "Pack", "Box", "Litre"];
-      _unit = validUnits.contains(p.unit) ? p.unit : "Piece";
-      
-      final lowerStatus = p.status.toLowerCase();
-      if (lowerStatus == 'active') {
-        _status = 'Active';
-      } else if (lowerStatus == 'inactive') {
-        _status = 'Inactive';
-      } else {
-        _status = 'Active';
-      }
-      
-      _imageUrl = p.imageUrl;
-      _imageFileId = p.imageFileId ?? '';
-      _imageProviderId = p.imageProviderId ?? '';
-    }
-  }
-
-  Future<void> _pickImage() async {
-    try {
-      FilePickerResult? result = await FilePicker.platform.pickFiles(
-        type: FileType.image,
-        withData: true,
-      );
-
-      if (result != null && result.files.single.bytes != null) {
-        setState(() {
-          _selectedImageBytes = result.files.single.bytes;
-          _selectedImageName = result.files.single.name;
-        });
-      }
-    } catch (e) {
-      print("Error picking image: $e");
-    }
-  }
-
-  Future<void> _uploadImage() async {
-    if (_selectedImageBytes == null) return;
-
-    final fileName =
-        '${DateTime.now().millisecondsSinceEpoch}_$_selectedImageName';
-
-    // Delete old image from ImageKit if replacing
-    if (_imageFileId.isNotEmpty) {
-      try {
-        await _productImageService.deleteProductImage(_imageFileId, _imageProviderId);
-      } catch (e) {
-        print('Error deleting old product image: $e');
-      }
-    }
-
-    final result = await _productImageService.uploadProductImage(
-      imageBytes: _selectedImageBytes!,
-      fileName: fileName,
-    );
-
-    _imageUrl = result.imageUrl;
-    _imageFileId = result.imageFileId;
-    _imageProviderId = result.providerId;
-  }
-
-  Future<void> _saveProduct() async {
-    if (!_formKey.currentState!.validate()) return;
-    _formKey.currentState!.save();
-
-    setState(() {
-      _isLoading = true;
-    });
-
-    try {
-      await _uploadImage();
-
-      final data = {
-        'productName': _productName,
-        'category': _category,
-        'description': _description,
-        'price': _price,
-        'discountPrice': _discountPrice,
-        'stockQuantity': _stockQuantity,
-        'sku': _sku,
-        'unit': _unit,
-        'imageUrl': _imageUrl,
-        'imageFileId': _imageFileId,
-        'imageProviderId': _imageProviderId,
-        'status': _status,
-        'updatedAt': FieldValue.serverTimestamp(),
-      };
-
-      if (widget.productToEdit == null) {
-        data['createdAt'] = FieldValue.serverTimestamp();
-        final docRef = await FirebaseFirestore.instance.collection("store_products").add(data);
-        
-        // Trigger Automatic Push Notification
-        try {
-          final notificationData = {
-            'title': 'New Product Available',
-            'message': '$_productName has been added. Check it out!',
-            'audience': 'all_users',
-            'notification_channel': 'push',
-            'status': 'pending',
-            'created_at': FieldValue.serverTimestamp(),
-            'image_url': _imageUrl,
-            'deep_link': '/product/${docRef.id}',
-            'priority': 'High',
-          };
-
-          final notifRef = await FirebaseFirestore.instance
-              .collection('notifications')
-              .add(notificationData);
-
-          final user = FirebaseAuth.instance.currentUser;
-          final idToken = await user?.getIdToken();
-
-          if (idToken != null) {
-            final apiUrl = 'http://localhost:3000/api/send-notification'; // Adjust for production
-            final response = await http.post(
-              Uri.parse(apiUrl),
-              headers: {
-                'Content-Type': 'application/json',
-                'Authorization': 'Bearer $idToken',
-              },
-              body: jsonEncode({'notificationId': notifRef.id}),
-            );
-            
-            if (response.statusCode != 200) {
-              debugPrint('Backend Push Error: ${response.body}');
-            }
-          }
-        } catch (pushError) {
-          debugPrint('Push notification failed: $pushError');
-        }
-
-      } else {
-        await FirebaseFirestore.instance
-            .collection("store_products")
-            .doc(widget.productToEdit!.id)
-            .update(data);
-      }
-
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              widget.productToEdit == null
-                  ? "Product created successfully!"
-                  : "Product updated successfully!",
-            ),
-          ),
-        );
-        widget.onSaved();
-        Navigator.pop(context);
-      }
-    } catch (e) {
-      if (mounted) {
-        setState(() {
-          _isLoading = false;
-        });
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text("Error saving product: $e")));
-      }
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final isEditing = widget.productToEdit != null;
-
-    return Dialog(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-      elevation: 0,
-      backgroundColor: Colors.transparent,
-      child: Container(
-        width: 600,
-        constraints: BoxConstraints(
-          maxHeight: MediaQuery.of(context).size.height * 0.9,
-        ),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(16),
-          boxShadow: const [
-            BoxShadow(
-              color: Color(0x14000000),
-              blurRadius: 20,
-              offset: Offset(0, 8),
-            ),
-          ],
-        ),
-        child: Column(
-          children: [
-            // Header
-            Container(
-              padding: const EdgeInsets.all(24),
-              decoration: const BoxDecoration(
-                border: Border(bottom: BorderSide(color: Color(0xFFE2E8F0))),
-              ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        isEditing ? "Edit Product" : "Create Product",
-                        style: GoogleFonts.inter(
-                          fontSize: 20,
-                          fontWeight: FontWeight.bold,
-                          color: const Color(0xFF0F172A),
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        isEditing
-                            ? "Update product details."
-                            : "Add a new product to your online store.",
-                        style: GoogleFonts.inter(
-                          fontSize: 13,
-                          color: const Color(0xFF64748B),
-                        ),
-                      ),
-                    ],
-                  ),
-                  IconButton(
-                    onPressed: _isLoading ? null : () => Navigator.pop(context),
-                    icon: const Icon(
-                      Icons.close_rounded,
-                      color: Color(0xFF64748B),
-                    ),
-                    splashRadius: 24,
-                  ),
-                ],
-              ),
-            ),
-
-            // Body
-            Expanded(
-              child: Form(
-                key: _formKey,
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.all(24),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      // Image Upload Section
-                      Text(
-                        "Product Image",
-                        style: GoogleFonts.inter(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                          color: const Color(0xFF475569),
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      Row(
-                        children: [
-                          Container(
-                            width: 100,
-                            height: 100,
-                            decoration: BoxDecoration(
-                              color: const Color(0xFFF8FAFC),
-                              borderRadius: BorderRadius.circular(12),
-                              border: Border.all(
-                                color: const Color(0xFFE2E8F0),
-                              ),
-                            ),
-                            child: ClipRRect(
-                              borderRadius: BorderRadius.circular(12),
-                              child:
-                                  _selectedImageBytes != null
-                                      ? Image.memory(
-                                        _selectedImageBytes!,
-                                        fit: BoxFit.cover,
-                                      )
-                                      : _imageUrl.isNotEmpty
-                                      ? Image.network(
-                                        _imageUrl,
-                                        fit: BoxFit.cover,
-                                      )
-                                      : const Center(
-                                        child: Icon(
-                                          Icons.add_photo_alternate_outlined,
-                                          color: Color(0xFF94A3B8),
-                                          size: 32,
-                                        ),
-                                      ),
-                            ),
-                          ),
-                          const SizedBox(width: 16),
-                          ElevatedButton.icon(
-                            onPressed: _isLoading ? null : _pickImage,
-                            icon: const Icon(Icons.upload_rounded, size: 18),
-                            label: Text(
-                              _selectedImageBytes != null ||
-                                      _imageUrl.isNotEmpty
-                                  ? "Replace Image"
-                                  : "Upload Image",
-                              style: GoogleFonts.inter(),
-                            ),
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: Colors.white,
-                              foregroundColor: const Color(0xFF1E293B),
-                              elevation: 0,
-                              side: const BorderSide(color: Color(0xFFE2E8F0)),
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 16,
-                                vertical: 12,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 24),
-
-                      // Name and Category
-                      Row(
-                        children: [
-                          Expanded(
-                            child: _buildFormField(
-                              label: "Product Name *",
-                              hint: "Enter product name",
-                              initialValue: _productName,
-                              validator: (v) => v!.isEmpty ? "Required" : null,
-                              onSaved: (v) => _productName = v!,
-                            ),
-                          ),
-                          const SizedBox(width: 16),
-                          Expanded(
-                            child: _buildDropdownField(
-                              label: "Category *",
-                              value: _category,
-                              items:
-                                  widget.categories.isNotEmpty
-                                      ? widget.categories
-                                      : [
-                                        _category.isNotEmpty
-                                            ? _category
-                                            : "No Category",
-                                      ],
-                              onChanged: (v) => setState(() => _category = v!),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 20),
-
-                      // Description
-                      _buildFormField(
-                        label: "Description",
-                        hint: "Enter product description",
-                        initialValue: _description,
-                        maxLines: 3,
-                        onSaved: (v) => _description = v ?? "",
-                      ),
-                      const SizedBox(height: 20),
-
-                      // Price and Discount
-                      Row(
-                        children: [
-                          Expanded(
-                            child: _buildFormField(
-                              label: "Price (₹) *",
-                              hint: "0.00",
-                              initialValue: _price > 0 ? _price.toString() : "",
-                              keyboardType:
-                                  const TextInputType.numberWithOptions(
-                                    decimal: true,
-                                  ),
-                              validator: (v) {
-                                if (v!.isEmpty) return "Required";
-                                if (double.tryParse(v) == null)
-                                  return "Invalid number";
-                                return null;
-                              },
-                              onSaved: (v) => _price = double.parse(v!),
-                            ),
-                          ),
-                          const SizedBox(width: 16),
-                          Expanded(
-                            child: _buildFormField(
-                              label: "Discount Price (₹)",
-                              hint: "0.00",
-                              initialValue:
-                                  _discountPrice > 0
-                                      ? _discountPrice.toString()
-                                      : "",
-                              keyboardType:
-                                  const TextInputType.numberWithOptions(
-                                    decimal: true,
-                                  ),
-                              validator: (v) {
-                                if (v!.isNotEmpty && double.tryParse(v) == null)
-                                  return "Invalid number";
-                                return null;
-                              },
-                              onSaved:
-                                  (v) =>
-                                      _discountPrice =
-                                          v!.isEmpty ? 0.0 : double.parse(v),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 20),
-
-                      // Stock, SKU, Unit
-                      Row(
-                        children: [
-                          Expanded(
-                            child: _buildFormField(
-                              label: "Stock Quantity *",
-                              hint: "0",
-                              initialValue: _stockQuantity.toString(),
-                              keyboardType: TextInputType.number,
-                              validator: (v) {
-                                if (v!.isEmpty) return "Required";
-                                if (int.tryParse(v) == null)
-                                  return "Invalid integer";
-                                return null;
-                              },
-                              onSaved: (v) => _stockQuantity = int.parse(v!),
-                            ),
-                          ),
-                          const SizedBox(width: 16),
-                          Expanded(
-                            child: _buildFormField(
-                              label: "SKU",
-                              hint: "Optional",
-                              initialValue: _sku,
-                              onSaved: (v) => _sku = v ?? "",
-                            ),
-                          ),
-                          const SizedBox(width: 16),
-                          Expanded(
-                            child: _buildDropdownField(
-                              label: "Unit *",
-                              value: _unit,
-                              items: ["Piece", "Kg", "Pack", "Box", "Litre"],
-                              onChanged: (v) => setState(() => _unit = v!),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 20),
-
-                      // Status
-                      _buildDropdownField(
-                        label: "Product Status *",
-                        value: _status,
-                        items: ["Active", "Inactive"],
-                        onChanged: (v) => setState(() => _status = v!),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-
-            // Footer / Actions
-            Container(
-              padding: const EdgeInsets.all(24),
-              decoration: const BoxDecoration(
-                color: Color(0xFFF8FAFC),
-                borderRadius: BorderRadius.only(
-                  bottomLeft: Radius.circular(16),
-                  bottomRight: Radius.circular(16),
-                ),
-                border: Border(top: BorderSide(color: Color(0xFFE2E8F0))),
-              ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  OutlinedButton(
-                    onPressed: _isLoading ? null : () => Navigator.pop(context),
-                    style: OutlinedButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 24,
-                        vertical: 16,
-                      ),
-                      side: const BorderSide(color: Color(0xFFE2E8F0)),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                    ),
-                    child: Text(
-                      "Cancel",
-                      style: GoogleFonts.inter(
-                        color: const Color(0xFF475569),
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  ElevatedButton(
-                    onPressed: _isLoading ? null : _saveProduct,
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFFFFC107),
-                      foregroundColor: const Color(0xFF1E293B),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 24,
-                        vertical: 16,
-                      ),
-                      elevation: 0,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                    ),
-                    child:
-                        _isLoading
-                            ? const SizedBox(
-                              width: 20,
-                              height: 20,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                color: Color(0xFF1E293B),
-                              ),
-                            )
-                            : Text(
-                              isEditing ? "Save Changes" : "Create Product",
-                              style: GoogleFonts.inter(
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildFormField({
-    required String label,
-    required String hint,
-    required String initialValue,
-    int maxLines = 1,
-    TextInputType? keyboardType,
-    String? Function(String?)? validator,
-    void Function(String?)? onSaved,
-  }) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          label,
-          style: GoogleFonts.inter(
-            fontSize: 13,
-            fontWeight: FontWeight.w600,
-            color: const Color(0xFF475569),
-          ),
-        ),
-        const SizedBox(height: 6),
-        TextFormField(
-          initialValue: initialValue,
-          maxLines: maxLines,
-          keyboardType: keyboardType,
-          validator: validator,
-          onSaved: onSaved,
-          decoration: InputDecoration(
-            hintText: hint,
-            hintStyle: GoogleFonts.inter(
-              color: const Color(0xFF94A3B8),
-              fontSize: 14,
-            ),
-            filled: true,
-            fillColor: const Color(0xFFF8FAFC),
-            contentPadding: const EdgeInsets.symmetric(
-              horizontal: 16,
-              vertical: 14,
-            ),
-            enabledBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(8),
-              borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
-            ),
-            focusedBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(8),
-              borderSide: const BorderSide(
-                color: Color(0xFF3B82F6),
-                width: 1.5,
-              ),
-            ),
-            errorBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(8),
-              borderSide: const BorderSide(color: Colors.red),
-            ),
-            focusedErrorBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(8),
-              borderSide: const BorderSide(color: Colors.red, width: 1.5),
-            ),
-          ),
-          style: GoogleFonts.inter(
-            fontSize: 14,
-            color: const Color(0xFF1E293B),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildDropdownField({
-    required String label,
-    required String value,
-    required List<String> items,
-    required void Function(String?) onChanged,
-  }) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          label,
-          style: GoogleFonts.inter(
-            fontSize: 13,
-            fontWeight: FontWeight.w600,
-            color: const Color(0xFF475569),
-          ),
-        ),
-        const SizedBox(height: 6),
-        DropdownButtonFormField<String>(
-          value: value,
-          onChanged: onChanged,
-          icon: const Icon(
-            Icons.keyboard_arrow_down_rounded,
-            color: Color(0xFF64748B),
-          ),
-          decoration: InputDecoration(
-            filled: true,
-            fillColor: const Color(0xFFF8FAFC),
-            contentPadding: const EdgeInsets.symmetric(
-              horizontal: 16,
-              vertical: 14,
-            ),
-            enabledBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(8),
-              borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
-            ),
-            focusedBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(8),
-              borderSide: const BorderSide(
-                color: Color(0xFF3B82F6),
-                width: 1.5,
-              ),
-            ),
-          ),
-          style: GoogleFonts.inter(
-            fontSize: 14,
-            color: const Color(0xFF1E293B),
-          ),
-          items:
-              items
-                  .map((e) => DropdownMenuItem(value: e, child: Text(e)))
-                  .toList(),
-        ),
-      ],
     );
   }
 }
