@@ -912,12 +912,15 @@ class _PaymentPageState extends State<PaymentPage> {
                       borderRadius: BorderRadius.circular(12),
                       border: Border.all(color: const Color(0xFFE2E8F0)),
                     ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    child: Wrap(
+                      spacing: 16,
+                      runSpacing: 16,
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
                         // LEFT SIDE: Search Field
-                        SizedBox(
-                          width: 350,
+                        Container(
+                          constraints: const BoxConstraints(maxWidth: 350),
                           height: 38,
                           child: TextField(
                             onChanged: (value) {
@@ -942,8 +945,10 @@ class _PaymentPageState extends State<PaymentPage> {
                           ),
                         ),
                         // RIGHT SIDE: Export, Filter, Create Payment
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
+                        Wrap(
+                          spacing: 12,
+                          runSpacing: 12,
+                          crossAxisAlignment: WrapCrossAlignment.center,
                           children: [
                             InkWell(
                               onTap: () async {
@@ -984,6 +989,7 @@ class _PaymentPageState extends State<PaymentPage> {
                                   borderRadius: BorderRadius.circular(8),
                                 ),
                                 child: Row(
+                                  mainAxisSize: MainAxisSize.min,
                                   children: [
                                     Icon(
                                       Icons.calendar_today,
@@ -1024,7 +1030,6 @@ class _PaymentPageState extends State<PaymentPage> {
                               ),
                             ),
 
-                            const SizedBox(width: 12),
                             PopupMenuButton<String>(
                               color: Colors.white,
                               onSelected: (value) {
@@ -1065,6 +1070,7 @@ class _PaymentPageState extends State<PaymentPage> {
                                   horizontal: 16,
                                 ),
                                 child: Row(
+                                  mainAxisSize: MainAxisSize.min,
                                   children: [
                                     const Icon(
                                       Icons.filter_list,
@@ -1092,7 +1098,7 @@ class _PaymentPageState extends State<PaymentPage> {
                                 ),
                               ),
                             ),
-                            const SizedBox(width: 12),
+
                             if (_session.hasPermission(
                               Modules.payments,
                               'export',
@@ -1142,16 +1148,17 @@ class _PaymentPageState extends State<PaymentPage> {
                     ),
                     child: Column(
                       children: [
-                        Scrollbar(
-                          controller: _horizontalScrollController,
-                          thumbVisibility: true,
-                          child: SingleChildScrollView(
-                            controller: _horizontalScrollController,
-                            scrollDirection: Axis.horizontal,
-                            child: SizedBox(
-                              width:
-                                  1400, // Fixed width to enable horizontal scrolling
-                              child: Table(
+                        LayoutBuilder(
+                          builder: (context, constraints) {
+                            return Scrollbar(
+                              controller: _horizontalScrollController,
+                              thumbVisibility: true,
+                              child: SingleChildScrollView(
+                                controller: _horizontalScrollController,
+                                scrollDirection: Axis.horizontal,
+                                child: Container(
+                                  width: constraints.maxWidth > 1500 ? constraints.maxWidth : 1500,
+                                  child: Table(
                                 columnWidths: {
                                   0: const FlexColumnWidth(0.7), // No.
                                   1: const FlexColumnWidth(
@@ -1161,7 +1168,7 @@ class _PaymentPageState extends State<PaymentPage> {
                                   3: const FlexColumnWidth(1.0), // Amount
                                   4: const FlexColumnWidth(1.2), // Booking ID
                                   5: const FlexColumnWidth(1.2), // Payment Mode
-                                  6: const FlexColumnWidth(1.0), // Status
+                                  6: const FlexColumnWidth(1.3), // Status
                                   7: const FlexColumnWidth(1.2), // Date
                                   8: const FlexColumnWidth(1.2), // Time
                                   if (_session.hasPermission(
@@ -1481,8 +1488,9 @@ class _PaymentPageState extends State<PaymentPage> {
                               ),
                             ),
                           ),
-                        ),
-
+                        );
+                      },
+                    ),
                         // Pagination Footer Stub
                         Padding(
                           padding: const EdgeInsets.symmetric(

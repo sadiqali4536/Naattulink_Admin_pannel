@@ -1182,7 +1182,11 @@ class _StoreProductsPageState extends State<StoreProductsPage> {
   }
 
   Widget _buildStatusBadge(String status) {
-    final isActive = status == 'Active';
+    final isActive = status.toLowerCase() == 'active';
+    final displayStatus =
+        status.isNotEmpty
+            ? status[0].toUpperCase() + status.substring(1).toLowerCase()
+            : status;
     final color = isActive ? const Color(0xFF10B981) : const Color(0xFF64748B);
     final bgColor =
         isActive ? const Color(0xFFECFDF5) : const Color(0xFFF1F5F9);
@@ -1195,7 +1199,7 @@ class _StoreProductsPageState extends State<StoreProductsPage> {
         border: Border.all(color: color.withOpacity(0.2)),
       ),
       child: Text(
-        status,
+        displayStatus,
         style: GoogleFonts.inter(
           fontSize: 12,
           fontWeight: FontWeight.w600,

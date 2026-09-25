@@ -28,6 +28,7 @@ class Modules {
   static const String storeOrders = 'store_orders';
   static const String subscriptionPlans = 'subscription_plans';
   static const String zones = 'zones';
+  static const String spotlights = 'spotlights';
 }
 
 /// Permission action constants.
@@ -300,6 +301,12 @@ class AppModules {
       id: Modules.storeOrders,
       displayName: 'Store Orders',
       actions: ['view', 'edit', 'view_details'],
+    ),
+    // ── Spotlights ────────────────────────────────────────────────────────
+    ModuleDefinition(
+      id: Modules.spotlights,
+      displayName: 'Spotlights',
+      actions: ['view', 'create', 'edit', 'delete'],
     ),
     // ── Notifications ─────────────────────────────────────────────────────
     ModuleDefinition(

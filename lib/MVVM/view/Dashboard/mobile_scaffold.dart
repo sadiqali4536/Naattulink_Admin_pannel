@@ -36,6 +36,8 @@ import 'package:swiftclean_admin/MVVM/view/pages.dart/Online Store/store_orders.
 import 'package:swiftclean_admin/MVVM/view/pages.dart/Online Store/store_categories.dart';
 import 'package:swiftclean_admin/MVVM/view/pages.dart/Online Store/admin_seller_approval_screen.dart';
 import 'package:swiftclean_admin/MVVM/view/pages.dart/Online Store/subscription_plans.dart';
+import 'package:swiftclean_admin/MVVM/view/pages.dart/Online Store/spotlights_page.dart';
+import 'package:swiftclean_admin/MVVM/view/pages.dart/Online Store/store_product_ads.dart';
 
 class NotificationItem {
   final String message;
@@ -470,6 +472,12 @@ class _MobileScaffoldState extends State<MobileScaffold> {
           action: Perms.view,
           child: const StoreCategoriesPage(),
         );
+      case "Product Ads":
+        return PermissionGuard(
+          module: Modules.storeProducts,
+          action: Perms.view,
+          child: const StoreProductAdsPage(),
+        );
       case "Store Orders":
         return PermissionGuard(
           module: Modules.storeOrders,
@@ -487,6 +495,12 @@ class _MobileScaffoldState extends State<MobileScaffold> {
           module: Modules.storeProducts,
           action: Perms.view,
           child: const AdminSellerApprovalScreen(),
+        );
+      case "Spotlights":
+        return PermissionGuard(
+          module: Modules.spotlights,
+          action: Perms.view,
+          child: const SpotlightsPage(),
         );
       case "Products":
         return _buildPlaceholderPage(
@@ -1042,7 +1056,10 @@ class _MobileScaffoldState extends State<MobileScaffold> {
                             selectedTile == "Store Products" ||
                             selectedTile == "Manage Category" ||
                             selectedTile == "Store Orders" ||
-                            selectedTile == "Seller Approvals",
+                            selectedTile == "Seller Approvals" ||
+                            selectedTile == "Subscription Plans" ||
+                            selectedTile == "Spotlights" ||
+                            selectedTile == "Product Ads",
                         trailing: StreamBuilder<QuerySnapshot>(
                           stream: FirebaseFirestore.instance
                               .collection('sellers')
@@ -1155,6 +1172,26 @@ class _MobileScaffoldState extends State<MobileScaffold> {
                                     isSelected: selectedTile == "Subscription Plans",
                                     onTap: () {
                                       setState(() => selectedTile = "Subscription Plans");
+                                      _scaffoldKey.currentState?.closeDrawer();
+                                    },
+                                  ),
+                                if (_can(Modules.spotlights, Perms.view))
+                                  SidebarTile(
+                                    title: "Spotlights",
+                                    icon: Icons.stars_rounded,
+                                    isSelected: selectedTile == "Spotlights",
+                                    onTap: () {
+                                      setState(() => selectedTile = "Spotlights");
+                                      _scaffoldKey.currentState?.closeDrawer();
+                                    },
+                                  ),
+                                if (_can(Modules.storeProducts, Perms.view))
+                                  SidebarTile(
+                                    title: "Product Ads",
+                                    icon: Icons.campaign_rounded,
+                                    isSelected: selectedTile == "Product Ads",
+                                    onTap: () {
+                                      setState(() => selectedTile = "Product Ads");
                                       _scaffoldKey.currentState?.closeDrawer();
                                     },
                                   ),

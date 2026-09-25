@@ -37,6 +37,8 @@ import 'package:swiftclean_admin/MVVM/view/pages.dart/Online Store/store_orders.
 import 'package:swiftclean_admin/MVVM/view/pages.dart/Online Store/store_categories.dart';
 import 'package:swiftclean_admin/MVVM/view/pages.dart/Online Store/admin_seller_approval_screen.dart';
 import 'package:swiftclean_admin/MVVM/view/pages.dart/Online Store/subscription_plans.dart';
+import 'package:swiftclean_admin/MVVM/view/pages.dart/Online Store/spotlights_page.dart';
+import 'package:swiftclean_admin/MVVM/view/pages.dart/Online Store/store_product_ads.dart';
 
 class NotificationItem {
   final String message;
@@ -516,6 +518,12 @@ class _TabletScaffoldState extends State<TabletScaffold> {
           action: Perms.view,
           child: const StoreCategoriesPage(),
         );
+      case "Product Ads":
+        return PermissionGuard(
+          module: Modules.storeProducts,
+          action: Perms.view,
+          child: const StoreProductAdsPage(),
+        );
       case "Store Orders":
         return PermissionGuard(
           module: Modules.storeOrders,
@@ -533,6 +541,12 @@ class _TabletScaffoldState extends State<TabletScaffold> {
           module: Modules.storeProducts,
           action: Perms.view,
           child: const AdminSellerApprovalScreen(),
+        );
+      case "Spotlights":
+        return PermissionGuard(
+          module: Modules.spotlights,
+          action: Perms.view,
+          child: const SpotlightsPage(),
         );
       default:
         return Center(
@@ -1045,12 +1059,18 @@ class _TabletScaffoldState extends State<TabletScaffold> {
                             selectedTile == "Store Products" ||
                             selectedTile == "Manage Category" ||
                             selectedTile == "Store Orders" ||
-                            selectedTile == "Seller Approvals",
+                            selectedTile == "Seller Approvals" ||
+                            selectedTile == "Subscription Plans" ||
+                            selectedTile == "Spotlights",
                         trailing: StreamBuilder<QuerySnapshot>(
-                          stream: FirebaseFirestore.instance
-                              .collection('sellers')
-                              .where('registrationStatus', isEqualTo: 'pending_verification')
-                              .snapshots(),
+                          stream:
+                              FirebaseFirestore.instance
+                                  .collection('sellers')
+                                  .where(
+                                    'registrationStatus',
+                                    isEqualTo: 'pending_verification',
+                                  )
+                                  .snapshots(),
                           builder: (context, snapshot) {
                             int count = 0;
                             if (snapshot.hasData) {
@@ -1058,7 +1078,10 @@ class _TabletScaffoldState extends State<TabletScaffold> {
                             }
                             if (count == 0) return const SizedBox.shrink();
                             return Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 6,
+                                vertical: 2,
+                              ),
                               decoration: BoxDecoration(
                                 color: const Color(0xFF8B5CF6),
                                 borderRadius: BorderRadius.circular(10),
@@ -1121,7 +1144,9 @@ class _TabletScaffoldState extends State<TabletScaffold> {
                               icon: Icons.card_membership_rounded,
                               isSelected: selectedTile == "Subscription Plans",
                               onTap: () {
-                                setState(() => selectedTile = "Subscription Plans");
+                                setState(
+                                  () => selectedTile = "Subscription Plans",
+                                );
                                 _scaffoldKey.currentState?.closeDrawer();
                               },
                             ),
@@ -1134,6 +1159,26 @@ class _TabletScaffoldState extends State<TabletScaffold> {
                                 setState(
                                   () => selectedTile = "Seller Approvals",
                                 );
+                                _scaffoldKey.currentState?.closeDrawer();
+                              },
+                            ),
+                          if (_can(Modules.spotlights, Perms.view))
+                            SidebarTile(
+                              title: "Spotlights",
+                              icon: Icons.stars_rounded,
+                              isSelected: selectedTile == "Spotlights",
+                              onTap: () {
+                                setState(() => selectedTile = "Spotlights");
+                                _scaffoldKey.currentState?.closeDrawer();
+                              },
+                            ),
+                          if (_can(Modules.storeProducts, Perms.view))
+                            SidebarTile(
+                              title: "Product Ads",
+                              icon: Icons.campaign_rounded,
+                              isSelected: selectedTile == "Product Ads",
+                              onTap: () {
+                                setState(() => selectedTile = "Product Ads");
                                 _scaffoldKey.currentState?.closeDrawer();
                               },
                             ),

@@ -39,6 +39,8 @@ import 'package:swiftclean_admin/MVVM/view/pages.dart/Online Store/store_orders.
 import 'package:swiftclean_admin/MVVM/view/pages.dart/Online Store/store_categories.dart';
 import 'package:swiftclean_admin/MVVM/view/pages.dart/Online Store/admin_seller_approval_screen.dart';
 import 'package:swiftclean_admin/MVVM/view/pages.dart/Online Store/subscription_plans.dart';
+import 'package:swiftclean_admin/MVVM/view/pages.dart/Online Store/spotlights_page.dart';
+import 'package:swiftclean_admin/MVVM/view/pages.dart/Online Store/store_product_ads.dart';
 
 class NotificationItem {
   final String message;
@@ -543,6 +545,12 @@ class _DesktopScaffoldState extends State<DesktopScaffold> {
           action: Perms.view,
           child: const StoreCategoriesPage(),
         );
+      case "Product Ads":
+        return PermissionGuard(
+          module: Modules.storeProducts,
+          action: Perms.view,
+          child: const StoreProductAdsPage(),
+        );
       case "Store Orders":
         return PermissionGuard(
           module: Modules.storeOrders,
@@ -560,6 +568,12 @@ class _DesktopScaffoldState extends State<DesktopScaffold> {
           module: Modules.storeProducts,
           action: Perms.view,
           child: const AdminSellerApprovalScreen(),
+        );
+      case "Spotlights":
+        return PermissionGuard(
+          module: Modules.spotlights,
+          action: Perms.view,
+          child: const SpotlightsPage(),
         );
       case "Zones":
         return PermissionGuard(
@@ -1076,7 +1090,9 @@ class _DesktopScaffoldState extends State<DesktopScaffold> {
                                   selectedTile == "Manage Category" ||
                                   selectedTile == "Store Orders" ||
                                   selectedTile == "Seller Approvals" ||
-                                  selectedTile == "Subscription Plans",
+                                  selectedTile == "Subscription Plans" ||
+                                  selectedTile == "Spotlights" ||
+                                  selectedTile == "Product Ads",
                               trailing: StreamBuilder<QuerySnapshot>(
                                 stream:
                                     FirebaseFirestore.instance
@@ -1202,6 +1218,18 @@ class _DesktopScaffoldState extends State<DesktopScaffold> {
                                               selectedTile = "Manage Category",
                                         ),
                                   ),
+                                if (_can(Modules.storeProducts, Perms.view))
+                                  SidebarTile(
+                                    title: "Product Ads",
+                                    icon: Icons.campaign_rounded,
+                                    isSelected:
+                                        selectedTile == "Product Ads",
+                                    onTap:
+                                        () => setState(
+                                          () =>
+                                              selectedTile = "Product Ads",
+                                        ),
+                                  ),
                                 if (_can(Modules.storeOrders, Perms.view))
                                   SidebarTile(
                                     title: "Store Orders",
@@ -1223,6 +1251,16 @@ class _DesktopScaffoldState extends State<DesktopScaffold> {
                                           () =>
                                               selectedTile =
                                                   "Subscription Plans",
+                                        ),
+                                  ),
+                                if (_can(Modules.spotlights, Perms.view))
+                                  SidebarTile(
+                                    title: "Spotlights",
+                                    icon: Icons.stars_rounded,
+                                    isSelected: selectedTile == "Spotlights",
+                                    onTap:
+                                        () => setState(
+                                          () => selectedTile = "Spotlights",
                                         ),
                                   ),
                               ],
@@ -1339,8 +1377,9 @@ class _DesktopScaffoldState extends State<DesktopScaffold> {
                               icon: Icons.cloud_sync_rounded,
                               isSelected: selectedTile == "ImageKit Providers",
                               onTap:
-                                  () =>
-                                      setState(() => selectedTile = "ImageKit Providers"),
+                                  () => setState(
+                                    () => selectedTile = "ImageKit Providers",
+                                  ),
                             ),
                           SidebarTile(
                             title: "Profile",

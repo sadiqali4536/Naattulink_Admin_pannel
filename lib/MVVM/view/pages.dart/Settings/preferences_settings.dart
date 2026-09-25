@@ -63,7 +63,43 @@ class _PreferencesSettingsPageState extends State<PreferencesSettingsPage> {
       _appVersionController.text != _origAppVersion ||
       _iosAppVersionController.text != _origIosAppVersion;
 
-  final List<String> tabs = ["General"];
+  // Payment settings state
+  final TextEditingController _platformFeeController = TextEditingController();
+  final TextEditingController _serviceGstFeeController =
+      TextEditingController();
+  final TextEditingController _servicePlatformFeeController =
+      TextEditingController();
+  final TextEditingController _storeGstFeeController = TextEditingController();
+
+  String _origPlatformFee = '10';
+  String _platformFeeStatus = 'Active';
+  String _origPlatformFeeStatus = 'Active';
+
+  String _origStoreGstFee = '1';
+  bool _storeGstFeeStatus = true;
+  bool _origStoreGstFeeStatus = true;
+
+  String _origServiceGstFee = '1';
+  bool _serviceGstFeeStatus = true;
+  bool _origServiceGstFeeStatus = true;
+
+  String _origServicePlatformFee = '1';
+  String _servicePlatformFeeStatus = 'Active';
+  String _origServicePlatformFeeStatus = 'Active';
+
+  bool _isSavingPayment = false;
+
+  bool get hasPaymentChanges =>
+      _platformFeeController.text != _origPlatformFee ||
+      _platformFeeStatus != _origPlatformFeeStatus ||
+      _storeGstFeeController.text != _origStoreGstFee ||
+      _storeGstFeeStatus != _origStoreGstFeeStatus ||
+      _serviceGstFeeController.text != _origServiceGstFee ||
+      _serviceGstFeeStatus != _origServiceGstFeeStatus ||
+      _servicePlatformFeeController.text != _origServicePlatformFee ||
+      _servicePlatformFeeStatus != _origServicePlatformFeeStatus;
+
+  final List<String> tabs = ["General", "Payment"];
 
   @override
   void initState() {
@@ -72,6 +108,10 @@ class _PreferencesSettingsPageState extends State<PreferencesSettingsPage> {
     _iosAppVersionController.addListener(() => setState(() {}));
     _supportEmailController.addListener(() => setState(() {}));
     _supportPhoneController.addListener(() => setState(() {}));
+    _platformFeeController.addListener(() => setState(() {}));
+    _storeGstFeeController.addListener(() => setState(() {}));
+    _serviceGstFeeController.addListener(() => setState(() {}));
+    _servicePlatformFeeController.addListener(() => setState(() {}));
     _loadSettings();
   }
 
@@ -101,6 +141,17 @@ class _PreferencesSettingsPageState extends State<PreferencesSettingsPage> {
         _platformNameController.text = data['platformName'] ?? 'NaattuLink';
         _platformTaglineController.text =
             data['platformTagline'] ?? 'Your City, One App';
+
+        _origPlatformFee = data['PlatformFee']?.toString() ?? '10';
+        _origPlatformFeeStatus =
+            data['PlatformFeeStatus']?.toString() ?? 'Active';
+        _origStoreGstFee = data['StoreGSTFee']?.toString() ?? '1';
+        _origStoreGstFeeStatus = data['StoreGSTFeeStatus'] as bool? ?? true;
+        _origServiceGstFee = data['ServiceGSTFee']?.toString() ?? '1';
+        _origServiceGstFeeStatus = data['ServiceGSTFeeStatus'] as bool? ?? true;
+        _origServicePlatformFee = data['ServicePlatformFee']?.toString() ?? '1';
+        _origServicePlatformFeeStatus =
+            data['ServicePlatformFeeStatus']?.toString() ?? 'Active';
       } else {
         _origSupportEmail = 'support@naattulink.com';
         _origSupportPhone = '+91 98765 43210';
@@ -112,6 +163,15 @@ class _PreferencesSettingsPageState extends State<PreferencesSettingsPage> {
         _platformNameController.text = 'NaattuLink';
         _platformTaglineController.text = 'Your City, One App';
         _lastUpdated = 'Never';
+
+        _origPlatformFee = '10';
+        _origPlatformFeeStatus = 'Active';
+        _origStoreGstFee = '1';
+        _origStoreGstFeeStatus = true;
+        _origServiceGstFee = '1';
+        _origServiceGstFeeStatus = true;
+        _origServicePlatformFee = '1';
+        _origServicePlatformFeeStatus = 'Active';
       }
 
       _supportEmailController.text = _origSupportEmail;
@@ -120,6 +180,15 @@ class _PreferencesSettingsPageState extends State<PreferencesSettingsPage> {
       _iosAppVersionController.text = _origIosAppVersion;
       _defaultLanguage = _origLanguage;
       _timezone = _origTimezone;
+
+      _platformFeeController.text = _origPlatformFee;
+      _platformFeeStatus = _origPlatformFeeStatus;
+      _storeGstFeeController.text = _origStoreGstFee;
+      _storeGstFeeStatus = _origStoreGstFeeStatus;
+      _serviceGstFeeController.text = _origServiceGstFee;
+      _serviceGstFeeStatus = _origServiceGstFeeStatus;
+      _servicePlatformFeeController.text = _origServicePlatformFee;
+      _servicePlatformFeeStatus = _origServicePlatformFeeStatus;
     } catch (e) {
       debugPrint('Error loading settings: $e');
     }
@@ -135,6 +204,10 @@ class _PreferencesSettingsPageState extends State<PreferencesSettingsPage> {
     _appVersionController.dispose();
     _iosAppVersionController.dispose();
     _maintenanceMessageController.dispose();
+    _platformFeeController.dispose();
+    _storeGstFeeController.dispose();
+    _serviceGstFeeController.dispose();
+    _servicePlatformFeeController.dispose();
     super.dispose();
   }
 
@@ -230,6 +303,49 @@ class _PreferencesSettingsPageState extends State<PreferencesSettingsPage> {
       }
     } finally {
       if (mounted) setState(() => _isSavingGeneral = false);
+    }
+  }
+
+  Future<void> _savePaymentSettings() async {
+    setState(() => _isSavingPayment = true);
+    try {
+      await FirebaseFirestore.instance
+          .collection('platform_settings')
+          .doc('general')
+          .set({
+            'PlatformFee': _platformFeeController.text,
+            'PlatformFeeStatus': _platformFeeStatus,
+            'StoreGSTFee': _storeGstFeeController.text,
+            'StoreGSTFeeStatus': _storeGstFeeStatus,
+            'ServiceGSTFee': _serviceGstFeeController.text,
+            'ServiceGSTFeeStatus': _serviceGstFeeStatus,
+            'ServicePlatformFee': _servicePlatformFeeController.text,
+            'ServicePlatformFeeStatus': _servicePlatformFeeStatus,
+            'lastUpdated': FieldValue.serverTimestamp(),
+          }, SetOptions(merge: true));
+      if (mounted) {
+        setState(() {
+          _origPlatformFee = _platformFeeController.text;
+          _origPlatformFeeStatus = _platformFeeStatus;
+          _origStoreGstFee = _storeGstFeeController.text;
+          _origStoreGstFeeStatus = _storeGstFeeStatus;
+          _origServiceGstFee = _serviceGstFeeController.text;
+          _origServiceGstFeeStatus = _serviceGstFeeStatus;
+          _origServicePlatformFee = _servicePlatformFeeController.text;
+          _origServicePlatformFeeStatus = _servicePlatformFeeStatus;
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Payment settings saved successfully')),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Error saving payment settings: $e')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isSavingPayment = false);
     }
   }
 
@@ -342,10 +458,16 @@ class _PreferencesSettingsPageState extends State<PreferencesSettingsPage> {
   }
 
   Widget _buildLeftColumn() {
+    if (selectedTab == "Payment") {
+      return Column(children: [_buildPaymentSettingsCard()]);
+    }
     return Column(children: [_buildGeneralInfoCard()]);
   }
 
   Widget _buildRightColumn() {
+    if (selectedTab == "Payment") {
+      return const SizedBox.shrink();
+    }
     return Column(children: [_buildPlatformStatusCard()]);
   }
 
@@ -682,6 +804,244 @@ class _PreferencesSettingsPageState extends State<PreferencesSettingsPage> {
                         ),
                 label: Text(
                   _isSavingGeneral ? 'Saving...' : 'Save Changes',
+                  style: const TextStyle(
+                    color: Colors.black,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 15,
+                  ),
+                ),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFFFFC107),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 20,
+                    vertical: 12,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  elevation: 0,
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildPaymentSettingsCard() {
+    return _buildCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _buildSectionHeader(
+            'Payment Settings',
+            'Update your platform fees and payment statuses.',
+            Icons.payments_outlined,
+            const Color(0xFFFFF8E1),
+            const Color(0xFF1E293B),
+          ),
+          const SizedBox(height: 24),
+          const Text(
+            'Online Store Settings',
+            style: TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.bold,
+              color: Color(0xFF0F172A),
+            ),
+          ),
+          const Divider(color: Color(0xFFE2E8F0)),
+          const SizedBox(height: 16),
+          Row(
+            children: [
+              Expanded(
+                child: _buildTextField(
+                  'Platform Fee',
+                  _platformFeeController,
+                  readOnly: !_can('edit'),
+                ),
+              ),
+              const SizedBox(width: 16),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Platform Fee Status',
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: Color(0xFF334155),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Switch(
+                      value: _platformFeeStatus == 'Active',
+                      onChanged:
+                          _can('edit')
+                              ? (val) => setState(
+                                () =>
+                                    _platformFeeStatus =
+                                        val ? 'Active' : 'Inactive',
+                              )
+                              : null,
+                      activeColor: const Color(0xFFFFC107),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          Row(
+            children: [
+              Expanded(
+                child: _buildTextField(
+                  'Online Store GST Fee',
+                  _storeGstFeeController,
+                  readOnly: !_can('edit'),
+                ),
+              ),
+              const SizedBox(width: 16),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Store GST Fee Status',
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: Color(0xFF334155),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Switch(
+                      value: _storeGstFeeStatus,
+                      onChanged:
+                          _can('edit')
+                              ? (val) =>
+                                  setState(() => _storeGstFeeStatus = val)
+                              : null,
+                      activeColor: const Color(0xFFFFC107),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 32),
+          const Text(
+            'Services Settings',
+            style: TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.bold,
+              color: Color(0xFF0F172A),
+            ),
+          ),
+          const Divider(color: Color(0xFFE2E8F0)),
+          const SizedBox(height: 16),
+          Row(
+            children: [
+              Expanded(
+                child: _buildTextField(
+                  'Service GST Fee',
+                  _serviceGstFeeController,
+                  readOnly: !_can('edit'),
+                ),
+              ),
+              const SizedBox(width: 16),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Service GST Fee Status',
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: Color(0xFF334155),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Switch(
+                      value: _serviceGstFeeStatus,
+                      onChanged:
+                          _can('edit')
+                              ? (val) =>
+                                  setState(() => _serviceGstFeeStatus = val)
+                              : null,
+                      activeColor: const Color(0xFFFFC107),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          Row(
+            children: [
+              Expanded(
+                child: _buildTextField(
+                  'Service Platform Fee',
+                  _servicePlatformFeeController,
+                  readOnly: !_can('edit'),
+                ),
+              ),
+              const SizedBox(width: 16),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Service Platform Fee Status',
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: Color(0xFF334155),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Switch(
+                      value: _servicePlatformFeeStatus == 'Active',
+                      onChanged:
+                          _can('edit')
+                              ? (val) => setState(
+                                () =>
+                                    _servicePlatformFeeStatus =
+                                        val ? 'Active' : 'Inactive',
+                              )
+                              : null,
+                      activeColor: const Color(0xFFFFC107),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          if (_can('edit') && hasPaymentChanges) ...[
+            const SizedBox(height: 24),
+            Align(
+              alignment: Alignment.centerRight,
+              child: ElevatedButton.icon(
+                onPressed: _isSavingPayment ? null : _savePaymentSettings,
+                icon:
+                    _isSavingPayment
+                        ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(
+                            color: Colors.black,
+                            strokeWidth: 2,
+                          ),
+                        )
+                        : const Icon(
+                          Icons.save_outlined,
+                          color: Colors.black,
+                          size: 18,
+                        ),
+                label: Text(
+                  _isSavingPayment ? 'Saving...' : 'Save Changes',
                   style: const TextStyle(
                     color: Colors.black,
                     fontWeight: FontWeight.bold,
