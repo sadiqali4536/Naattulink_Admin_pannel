@@ -67,7 +67,14 @@ class _SuspendedUsersPageState extends State<SuspendedUsersPage> {
     if (_selectedUserIds.isEmpty) return;
 
     if (!RbacSession().hasPermission('user_management', 'suspend_user')) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Access Denied: You do not have permission to restore users."), backgroundColor: Colors.red));
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            "Access Denied: You do not have permission to restore users.",
+          ),
+          backgroundColor: Colors.red,
+        ),
+      );
       return;
     }
 
@@ -130,7 +137,14 @@ class _SuspendedUsersPageState extends State<SuspendedUsersPage> {
     if (_selectedUserIds.isEmpty) return;
 
     if (!RbacSession().hasPermission('user_management', 'delete')) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Access Denied: You do not have permission to delete users."), backgroundColor: Colors.red));
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            "Access Denied: You do not have permission to delete users.",
+          ),
+          backgroundColor: Colors.red,
+        ),
+      );
       return;
     }
 
@@ -465,79 +479,107 @@ class _SuspendedUsersPageState extends State<SuspendedUsersPage> {
   Future<void> _fetchStats() async {
     try {
       final db = FirebaseFirestore.instance;
-      
-      final totalSnap = await db.collection("users").where("status", whereIn: ["Suspended", "suspended"]).count().get();
+
+      final totalSnap =
+          await db
+              .collection("users")
+              .where("status", whereIn: ["Suspended", "suspended"])
+              .count()
+              .get();
       _totalSuspended = totalSnap.count ?? 0;
-      
-      final indefSnap = await db.collection("users")
-          .where("status", whereIn: ["Suspended", "suspended"])
-          .where("suspensionType", isEqualTo: "Indefinite").count().get();
+
+      final indefSnap =
+          await db
+              .collection("users")
+              .where("status", whereIn: ["Suspended", "suspended"])
+              .where("suspensionType", isEqualTo: "Indefinite")
+              .count()
+              .get();
       _indefiniteSuspensions = indefSnap.count ?? 0;
-      
+
       if (mounted) setState(() {});
     } catch (e) {
       print("Error fetching stats: $e");
     }
   }
 
-  Future<void> _fetchSuspendedUsers({bool isNext = false, bool isPrev = false}) async {
+  Future<void> _fetchSuspendedUsers({
+    bool isNext = false,
+    bool isPrev = false,
+  }) async {
     if (!mounted) return;
     setState(() => _isLoading = true);
     try {
       final db = FirebaseFirestore.instance;
-      Query query = db.collection("users")
-          .where("status", whereIn: ["Suspended", "suspended"])
-          .orderBy('suspendedOn', descending: true);
+      Query query = db
+          .collection("users")
+          .where("status", whereIn: ["Suspended", "suspended"]);
 
       List<SuspendedUserModel> loaded = [];
 
-      if (_searchQuery.isNotEmpty || _selectedsuspensionType != "All Types" || _selectedDuration != "All Durations" || _selectedDateRange != null) {
+      if (_searchQuery.isNotEmpty ||
+          _selectedsuspensionType != "All Types" ||
+          _selectedDuration != "All Durations" ||
+          _selectedDateRange != null) {
         // Local filtering
         final snapshot = await query.get();
         List<SuspendedUserModel> allMatches = [];
-        
+
         for (int i = 0; i < snapshot.docs.length; i++) {
           final doc = snapshot.docs[i];
           final data = doc.data() as Map<String, dynamic>;
           final name = data['name'] ?? data['username'] ?? 'User';
           final email = data['email'] ?? 'No email';
           final phone = data['phone'] ?? 'No phone';
-          final reason = data['suspensionReason'] ?? data['reason'] ?? 'Violation of community guidelines';
+          final reason =
+              data['suspensionReason'] ??
+              data['reason'] ??
+              'Violation of community guidelines';
           final suspensionType = data['suspensionType'] ?? 'Temporary';
-          final suspendedOn = data['suspendedOn'] ?? data['joinedDate'] ?? 'Recently';
+          final suspendedOn =
+              data['suspendedOn'] ?? data['joinedDate'] ?? 'Recently';
           final suspendedBy = data['suspendedBy'] ?? 'Admin';
           final suspensionDuration = data['suspensionDuration'] ?? '-';
-          
-          allMatches.add(SuspendedUserModel(
-            name: name,
-            userId: doc.id,
-            email: email,
-            phone: phone,
-            reason: reason,
-            suspensionType: suspensionType,
-            suspendedOn: suspendedOn,
-            suspendedBy: suspendedBy,
-            suspensionDuration: suspensionDuration,
-            status: "Suspended",
-            avatarUrl: "https://randomuser.me/api/portraits/men/${i % 10 + 1}.jpg",
-          ));
+
+          allMatches.add(
+            SuspendedUserModel(
+              name: name,
+              userId: doc.id,
+              email: email,
+              phone: phone,
+              reason: reason,
+              suspensionType: suspensionType,
+              suspendedOn: suspendedOn,
+              suspendedBy: suspendedBy,
+              suspensionDuration: suspensionDuration,
+              status: "Suspended",
+              avatarUrl:
+                  "https://randomuser.me/api/portraits/men/${i % 10 + 1}.jpg",
+            ),
+          );
         }
 
         final q = _searchQuery.trim().toLowerCase();
 
-        allMatches = allMatches.where((user) {
-          if (_selectedsuspensionType != "All Types" && user.suspensionType != _selectedsuspensionType) return false;
-          if (_selectedDuration != "All Durations" && user.suspensionDuration != _selectedDuration && !user.suspensionDuration.contains(_selectedDuration)) return false;
-          
-          if (q.isNotEmpty) {
-            return user.name.toLowerCase().contains(q) ||
-                   user.email.toLowerCase().contains(q) ||
-                   user.phone.contains(q) ||
-                   user.reason.toLowerCase().contains(q);
-          }
+        allMatches =
+            allMatches.where((user) {
+              if (_selectedsuspensionType != "All Types" &&
+                  user.suspensionType != _selectedsuspensionType)
+                return false;
+              if (_selectedDuration != "All Durations" &&
+                  user.suspensionDuration != _selectedDuration &&
+                  !user.suspensionDuration.contains(_selectedDuration))
+                return false;
 
-          return true;
-        }).toList();
+              if (q.isNotEmpty) {
+                return user.name.toLowerCase().contains(q) ||
+                    user.email.toLowerCase().contains(q) ||
+                    user.phone.contains(q) ||
+                    user.reason.toLowerCase().contains(q);
+              }
+
+              return true;
+            }).toList();
 
         if (isNext) {
           _currentPage++;
@@ -592,25 +634,32 @@ class _SuspendedUsersPageState extends State<SuspendedUsersPage> {
           final name = data['name'] ?? data['username'] ?? 'User';
           final email = data['email'] ?? 'No email';
           final phone = data['phone'] ?? 'No phone';
-          final reason = data['suspensionReason'] ?? data['reason'] ?? 'Violation of community guidelines';
+          final reason =
+              data['suspensionReason'] ??
+              data['reason'] ??
+              'Violation of community guidelines';
           final suspensionType = data['suspensionType'] ?? 'Temporary';
-          final suspendedOn = data['suspendedOn'] ?? data['joinedDate'] ?? 'Recently';
+          final suspendedOn =
+              data['suspendedOn'] ?? data['joinedDate'] ?? 'Recently';
           final suspendedBy = data['suspendedBy'] ?? 'Admin';
           final suspensionDuration = data['suspensionDuration'] ?? '-';
-          
-          loaded.add(SuspendedUserModel(
-            name: name,
-            userId: doc.id,
-            email: email,
-            phone: phone,
-            reason: reason,
-            suspensionType: suspensionType,
-            suspendedOn: suspendedOn,
-            suspendedBy: suspendedBy,
-            suspensionDuration: suspensionDuration,
-            status: "Suspended",
-            avatarUrl: "https://randomuser.me/api/portraits/men/${i % 10 + 1}.jpg",
-          ));
+
+          loaded.add(
+            SuspendedUserModel(
+              name: name,
+              userId: doc.id,
+              email: email,
+              phone: phone,
+              reason: reason,
+              suspensionType: suspensionType,
+              suspendedOn: suspendedOn,
+              suspendedBy: suspendedBy,
+              suspensionDuration: suspensionDuration,
+              status: "Suspended",
+              avatarUrl:
+                  "https://randomuser.me/api/portraits/men/${i % 10 + 1}.jpg",
+            ),
+          );
         }
       }
 
@@ -723,7 +772,7 @@ class _SuspendedUsersPageState extends State<SuspendedUsersPage> {
               const SizedBox(height: 16),
 
               // Table Footer
-              if (!_isLoading && _users.isNotEmpty) _buildPaginationFooter(),
+              if (!_isLoading) _buildPaginationFooter(),
             ],
           ),
         );
@@ -739,7 +788,8 @@ class _SuspendedUsersPageState extends State<SuspendedUsersPage> {
       crossAxisCount = 2;
     }
 
-    final double itemWidth = (width - (crossAxisCount - 1) * 16) / crossAxisCount;
+    final double itemWidth =
+        (width - (crossAxisCount - 1) * 16) / crossAxisCount;
     const double itemHeight = 115;
     final double aspectRatio = itemWidth / itemHeight;
 
@@ -817,30 +867,38 @@ class _SuspendedUsersPageState extends State<SuspendedUsersPage> {
       ),
     );
 
-    final hasExport = RbacSession().hasPermission(
-      'user_management',
-      'export',
-    );
+    final hasExport = RbacSession().hasPermission('user_management', 'export');
 
-    final exportButton = hasExport ? ElevatedButton.icon(
-      onPressed: () {
-        // ignore: argument_type_not_assignable
-        printSuspendedUsersList(filteredUsers);
-      },
-      icon: const Icon(Icons.download_rounded, size: 14),
-      label: Text(
-        "Export",
-        style: GoogleFonts.inter(fontWeight: FontWeight.bold, fontSize: 12),
-      ),
-      style: ElevatedButton.styleFrom(
-        backgroundColor: Colors.white,
-        foregroundColor: const Color(0xFF475569),
-        elevation: 0,
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-        side: const BorderSide(color: Color(0xFFE2E8F0)),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-      ),
-    ) : const SizedBox.shrink();
+    final exportButton =
+        hasExport
+            ? ElevatedButton.icon(
+              onPressed: () {
+                // ignore: argument_type_not_assignable
+                printSuspendedUsersList(filteredUsers);
+              },
+              icon: const Icon(Icons.download_rounded, size: 14),
+              label: Text(
+                "Export",
+                style: GoogleFonts.inter(
+                  fontWeight: FontWeight.bold,
+                  fontSize: 12,
+                ),
+              ),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.white,
+                foregroundColor: const Color(0xFF475569),
+                elevation: 0,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 10,
+                ),
+                side: const BorderSide(color: Color(0xFFE2E8F0)),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8),
+                ),
+              ),
+            )
+            : const SizedBox.shrink();
 
     if (isSmall) {
       return Column(
@@ -1190,13 +1248,19 @@ class _SuspendedUsersPageState extends State<SuspendedUsersPage> {
                                       },
                                       'suspend_user',
                                     ),
-                                    if (RbacSession().hasPermission(Modules.userManagement, 'delete')) ...[
+                                    if (RbacSession().hasPermission(
+                                      Modules.userManagement,
+                                      'delete',
+                                    )) ...[
                                       const SizedBox(width: 8),
                                       _buildActionButton(
                                         Icons.delete_outline_rounded,
                                         Colors.red,
                                         () {
-                                          _showDeleteConfirmation(context, user);
+                                          _showDeleteConfirmation(
+                                            context,
+                                            user,
+                                          );
                                         },
                                         'delete',
                                       ),
@@ -1320,18 +1384,25 @@ class _SuspendedUsersPageState extends State<SuspendedUsersPage> {
             children: [
               Text(
                 "Rows per page: ",
-                style: GoogleFonts.inter(fontSize: 14, color: const Color(0xFF64748B)),
+                style: GoogleFonts.inter(
+                  fontSize: 14,
+                  color: const Color(0xFF64748B),
+                ),
               ),
               const SizedBox(width: 8),
               DropdownButtonHideUnderline(
                 child: DropdownButton<int>(
                   value: _pageSize,
-                  items: [10, 20, 50].map((size) {
-                    return DropdownMenuItem<int>(
-                      value: size,
-                      child: Text(size.toString(), style: GoogleFonts.inter(fontSize: 14)),
-                    );
-                  }).toList(),
+                  items:
+                      [10, 20, 50].map((size) {
+                        return DropdownMenuItem<int>(
+                          value: size,
+                          child: Text(
+                            size.toString(),
+                            style: GoogleFonts.inter(fontSize: 14),
+                          ),
+                        );
+                      }).toList(),
                   onChanged: (val) {
                     if (val != null) {
                       setState(() {
@@ -1350,20 +1421,25 @@ class _SuspendedUsersPageState extends State<SuspendedUsersPage> {
             children: [
               Text(
                 "Page $_currentPage",
-                style: GoogleFonts.inter(fontSize: 14, color: const Color(0xFF64748B)),
+                style: GoogleFonts.inter(
+                  fontSize: 14,
+                  color: const Color(0xFF64748B),
+                ),
               ),
               const SizedBox(width: 16),
               IconButton(
                 icon: const Icon(Icons.chevron_left_rounded),
-                onPressed: _currentPage > 1 && !_isLoading
-                    ? () => _fetchSuspendedUsers(isPrev: true)
-                    : null,
+                onPressed:
+                    _currentPage > 1 && !_isLoading
+                        ? () => _fetchSuspendedUsers(isPrev: true)
+                        : null,
               ),
               IconButton(
                 icon: const Icon(Icons.chevron_right_rounded),
-                onPressed: _hasNextPage && !_isLoading
-                    ? () => _fetchSuspendedUsers(isNext: true)
-                    : null,
+                onPressed:
+                    _hasNextPage && !_isLoading
+                        ? () => _fetchSuspendedUsers(isNext: true)
+                        : null,
               ),
             ],
           ),

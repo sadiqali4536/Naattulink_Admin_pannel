@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:cloud_functions/cloud_functions.dart';
 import 'package:flutter/foundation.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:swiftclean_admin/MVVM/model/models/admin_model.dart';
@@ -20,7 +21,7 @@ class _PreferencesSettingsPageState extends State<PreferencesSettingsPage> {
     return _session.hasPermission(Modules.settings, action);
   }
 
-  String selectedTab = "General";
+  String selectedTab = "General Settings";
   bool isLoading = true;
 
   final TextEditingController _supportEmailController = TextEditingController();
@@ -55,13 +56,53 @@ class _PreferencesSettingsPageState extends State<PreferencesSettingsPage> {
   bool _isSavingGeneral = false;
   bool _isSavingMaintenance = false;
 
+  // App Version Management
+  final TextEditingController _minAndroidVersionController =
+      TextEditingController();
+  final TextEditingController _minIosVersionController =
+      TextEditingController();
+  final TextEditingController _androidStoreUrlController =
+      TextEditingController();
+  final TextEditingController _iosStoreUrlController = TextEditingController();
+
+  bool _forceUpdateAndroid = false;
+  bool _forceUpdateIos = false;
+  bool _optionalUpdateAndroid = false;
+  bool _optionalUpdateIos = false;
+
+  String _origMinAndroidVersion = '';
+  String _origMinIosVersion = '';
+  String _origAndroidStoreUrl = '';
+  String _origIosStoreUrl = '';
+  bool _origForceUpdateAndroid = false;
+  bool _origForceUpdateIos = false;
+  bool _origOptionalUpdateAndroid = false;
+  bool _origOptionalUpdateIos = false;
+
+  bool _isSavingAppVersion = false;
+
+  bool get hasAppVersionChanges =>
+      _appVersionController.text != _origAppVersion ||
+      _iosAppVersionController.text != _origIosAppVersion ||
+      _minAndroidVersionController.text != _origMinAndroidVersion ||
+      _minIosVersionController.text != _origMinIosVersion ||
+      _androidStoreUrlController.text != _origAndroidStoreUrl ||
+      _iosStoreUrlController.text != _origIosStoreUrl ||
+      _forceUpdateAndroid != _origForceUpdateAndroid ||
+      _forceUpdateIos != _origForceUpdateIos ||
+      _optionalUpdateAndroid != _origOptionalUpdateAndroid ||
+      _optionalUpdateIos != _origOptionalUpdateIos;
+
+  // Payment Config
+
+  bool get hasFeaturePaymentChanges => hasPaymentChanges;
+
   bool get hasGeneralChanges =>
       _supportEmailController.text != _origSupportEmail ||
       _supportPhoneController.text != _origSupportPhone ||
       _defaultLanguage != _origLanguage ||
       _timezone != _origTimezone ||
-      _appVersionController.text != _origAppVersion ||
-      _iosAppVersionController.text != _origIosAppVersion;
+      false;
 
   // Payment settings state
   final TextEditingController _platformFeeController = TextEditingController();
@@ -99,7 +140,12 @@ class _PreferencesSettingsPageState extends State<PreferencesSettingsPage> {
       _servicePlatformFeeController.text != _origServicePlatformFee ||
       _servicePlatformFeeStatus != _origServicePlatformFeeStatus;
 
-  final List<String> tabs = ["General", "Payment"];
+  final List<String> tabs = [
+    "General Settings",
+    "App Version Management",
+    "Maintenance Mode",
+    "Feature & Payment Configuration",
+  ];
 
   @override
   void initState() {
@@ -112,6 +158,12 @@ class _PreferencesSettingsPageState extends State<PreferencesSettingsPage> {
     _storeGstFeeController.addListener(() => setState(() {}));
     _serviceGstFeeController.addListener(() => setState(() {}));
     _servicePlatformFeeController.addListener(() => setState(() {}));
+    _minAndroidVersionController.addListener(() => setState(() {}));
+    _minIosVersionController.addListener(() => setState(() {}));
+    _androidStoreUrlController.addListener(() => setState(() {}));
+    _iosStoreUrlController.addListener(() => setState(() {}));
+    _maintenanceMessageController.addListener(() => setState(() {}));
+
     _loadSettings();
   }
 
@@ -152,6 +204,22 @@ class _PreferencesSettingsPageState extends State<PreferencesSettingsPage> {
         _origServicePlatformFee = data['ServicePlatformFee']?.toString() ?? '1';
         _origServicePlatformFeeStatus =
             data['ServicePlatformFeeStatus']?.toString() ?? 'Active';
+        _origMinAndroidVersion =
+            data['min_supported_version_android'] ?? '1.0.0';
+        _origMinIosVersion = data['min_supported_version_ios'] ?? '1.0.0';
+        _origAndroidStoreUrl = data['store_url_android'] ?? '';
+        _origIosStoreUrl = data['store_url_ios'] ?? '';
+        _origForceUpdateAndroid =
+            data['force_update_enabled_android'] as bool? ?? false;
+        _origForceUpdateIos =
+            data['force_update_enabled_ios'] as bool? ?? false;
+        _origOptionalUpdateAndroid =
+            data['optional_update_enabled_android'] as bool? ?? false;
+        _origOptionalUpdateIos =
+            data['optional_update_enabled_ios'] as bool? ?? false;
+
+        _origMaintenanceMode = data['maintenanceMode'] as bool? ?? false;
+        _origMaintenanceMessage = data['maintenanceMessage'] ?? '';
       } else {
         _origSupportEmail = 'support@naattulink.com';
         _origSupportPhone = '+91 98765 43210';
@@ -172,6 +240,17 @@ class _PreferencesSettingsPageState extends State<PreferencesSettingsPage> {
         _origServiceGstFeeStatus = true;
         _origServicePlatformFee = '1';
         _origServicePlatformFeeStatus = 'Active';
+        _origMinAndroidVersion = '1.0.0';
+        _origMinIosVersion = '1.0.0';
+        _origAndroidStoreUrl = '';
+        _origIosStoreUrl = '';
+        _origForceUpdateAndroid = false;
+        _origForceUpdateIos = false;
+        _origOptionalUpdateAndroid = false;
+        _origOptionalUpdateIos = false;
+
+        _origMaintenanceMode = false;
+        _origMaintenanceMessage = '';
       }
 
       _supportEmailController.text = _origSupportEmail;
@@ -189,6 +268,15 @@ class _PreferencesSettingsPageState extends State<PreferencesSettingsPage> {
       _serviceGstFeeStatus = _origServiceGstFeeStatus;
       _servicePlatformFeeController.text = _origServicePlatformFee;
       _servicePlatformFeeStatus = _origServicePlatformFeeStatus;
+      _minAndroidVersionController.text = _origMinAndroidVersion;
+      _minIosVersionController.text = _origMinIosVersion;
+      _androidStoreUrlController.text = _origAndroidStoreUrl;
+      _iosStoreUrlController.text = _origIosStoreUrl;
+      _forceUpdateAndroid = _origForceUpdateAndroid;
+      _forceUpdateIos = _origForceUpdateIos;
+
+      maintenanceMode = _origMaintenanceMode;
+      _maintenanceMessageController.text = _origMaintenanceMessage;
     } catch (e) {
       debugPrint('Error loading settings: $e');
     }
@@ -349,8 +437,109 @@ class _PreferencesSettingsPageState extends State<PreferencesSettingsPage> {
     }
   }
 
+  Future<void> _saveAppVersionSettings() async {
+    // Basic validation
+    final verRegex = RegExp(r'^\d+\.\d+\.\d+$');
+    if (!verRegex.hasMatch(_appVersionController.text) ||
+        !verRegex.hasMatch(_iosAppVersionController.text) ||
+        !verRegex.hasMatch(_minAndroidVersionController.text) ||
+        !verRegex.hasMatch(_minIosVersionController.text)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Invalid version format. Use x.y.z (e.g. 1.2.10)'),
+        ),
+      );
+      return;
+    }
+
+    setState(() => _isSavingAppVersion = true);
+    try {
+      await FirebaseFirestore.instance
+          .collection('platform_settings')
+          .doc('general')
+          .set({
+            'appVersion': _appVersionController.text,
+            'iosAppVersion': _iosAppVersionController.text,
+            'latest_version_android': _appVersionController.text,
+            'latest_version_ios': _iosAppVersionController.text,
+            'min_supported_version_android': _minAndroidVersionController.text,
+            'min_supported_version_ios': _minIosVersionController.text,
+            'store_url_android': _androidStoreUrlController.text,
+            'store_url_ios': _iosStoreUrlController.text,
+            'force_update_enabled_android': _forceUpdateAndroid,
+            'force_update_enabled_ios': _forceUpdateIos,
+            'lastUpdated': FieldValue.serverTimestamp(),
+          }, SetOptions(merge: true));
+      if (mounted) {
+        setState(() {
+          _origAppVersion = _appVersionController.text;
+          _origIosAppVersion = _iosAppVersionController.text;
+          _origMinAndroidVersion = _minAndroidVersionController.text;
+          _origMinIosVersion = _minIosVersionController.text;
+          _origAndroidStoreUrl = _androidStoreUrlController.text;
+          _origIosStoreUrl = _iosStoreUrlController.text;
+          _origForceUpdateAndroid = _forceUpdateAndroid;
+          _origForceUpdateIos = _forceUpdateIos;
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'App versions saved as draft successfully. Don\'t forget to publish to Remote Config.',
+            ),
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Error saving app versions: $e')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isSavingAppVersion = false);
+    }
+  }
+
   Future<void> _saveMaintenance() async {
+    if (maintenanceMode != _origMaintenanceMode) {
+      bool confirm =
+          await showDialog(
+            context: context,
+            builder:
+                (context) => AlertDialog(
+                  title: Text(
+                    maintenanceMode
+                        ? 'Enable Maintenance Mode?'
+                        : 'Disable Maintenance Mode?',
+                  ),
+                  content: Text(
+                    maintenanceMode
+                        ? 'Users will not be able to access the app while maintenance mode is active. Proceed?'
+                        : 'The app will be available to all users again. Proceed?',
+                  ),
+                  actions: [
+                    TextButton(
+                      onPressed: () => Navigator.pop(context, false),
+                      child: const Text('Cancel'),
+                    ),
+                    ElevatedButton(
+                      onPressed: () => Navigator.pop(context, true),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFFFFC107),
+                      ),
+                      child: const Text(
+                        'Confirm',
+                        style: TextStyle(color: Colors.black),
+                      ),
+                    ),
+                  ],
+                ),
+          ) ??
+          false;
+      if (!confirm) return;
+    }
     setState(() => _isSavingMaintenance = true);
+
     try {
       await FirebaseFirestore.instance
           .collection('platform_settings')
@@ -458,14 +647,22 @@ class _PreferencesSettingsPageState extends State<PreferencesSettingsPage> {
   }
 
   Widget _buildLeftColumn() {
-    if (selectedTab == "Payment") {
+    if (selectedTab == "Feature & Payment Configuration") {
       return Column(children: [_buildPaymentSettingsCard()]);
+    } else if (selectedTab == "App Version Management") {
+      return Column(children: [_buildAppVersionManagementCard()]);
+    } else if (selectedTab == "Maintenance Mode") {
+      return Column(children: [_buildMaintenanceModeCard()]);
     }
     return Column(children: [_buildGeneralInfoCard()]);
   }
 
   Widget _buildRightColumn() {
-    if (selectedTab == "Payment") {
+    if (selectedTab == "Feature & Payment Configuration") {
+      return const SizedBox.shrink();
+    } else if (selectedTab == "App Version Management") {
+      return const SizedBox.shrink();
+    } else if (selectedTab == "Maintenance Mode") {
       return const SizedBox.shrink();
     }
     return Column(children: [_buildPlatformStatusCard()]);
@@ -1169,6 +1366,360 @@ class _PreferencesSettingsPageState extends State<PreferencesSettingsPage> {
           ],
         ),
       ],
+    );
+  }
+
+  Widget _buildAppVersionManagementCard() {
+    return _buildCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _buildSectionHeader(
+            'App Version Management',
+            'Manage app versions and forced updates for Android and iOS.',
+            Icons.system_update_rounded,
+            const Color(0xFFE0E7FF),
+            const Color(0xFF3730A3),
+          ),
+          const SizedBox(height: 24),
+          const Text(
+            'Android Configuration',
+            style: TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.bold,
+              color: Color(0xFF0F172A),
+            ),
+          ),
+          const Divider(color: Color(0xFFE2E8F0)),
+          const SizedBox(height: 16),
+          Row(
+            children: [
+              Expanded(
+                child: _buildTextField(
+                  'Latest Android Version',
+                  _appVersionController,
+                  readOnly: !_can('edit'),
+                ),
+              ),
+              const SizedBox(width: 16),
+              Expanded(
+                child: _buildTextField(
+                  'Minimum Supported Version',
+                  _minAndroidVersionController,
+                  readOnly: !_can('edit'),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          Row(
+            children: [
+              Expanded(
+                flex: 2,
+                child: _buildTextField(
+                  'Google Play Store URL',
+                  _androidStoreUrlController,
+                  readOnly: !_can('edit'),
+                ),
+              ),
+              const SizedBox(width: 16),
+              Expanded(
+                flex: 1,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Force Update Android',
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: Color(0xFF334155),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Switch(
+                      value: _forceUpdateAndroid,
+                      onChanged:
+                          _can('edit')
+                              ? (val) =>
+                                  setState(() => _forceUpdateAndroid = val)
+                              : null,
+                      activeColor: const Color(0xFFFFC107),
+                    ),
+                  ],
+                ),
+              ),
+              Expanded(
+                flex: 1,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Optional Update',
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: Color(0xFF334155),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Switch(
+                      value: _optionalUpdateAndroid,
+                      onChanged:
+                          _can('edit')
+                              ? (val) =>
+                                  setState(() => _optionalUpdateAndroid = val)
+                              : null,
+                      activeColor: const Color(0xFFFFC107),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 32),
+          const Text(
+            'iOS Configuration',
+            style: TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.bold,
+              color: Color(0xFF0F172A),
+            ),
+          ),
+          const Divider(color: Color(0xFFE2E8F0)),
+          const SizedBox(height: 16),
+          Row(
+            children: [
+              Expanded(
+                child: _buildTextField(
+                  'Latest iOS Version',
+                  _iosAppVersionController,
+                  readOnly: !_can('edit'),
+                ),
+              ),
+              const SizedBox(width: 16),
+              Expanded(
+                child: _buildTextField(
+                  'Minimum Supported Version',
+                  _minIosVersionController,
+                  readOnly: !_can('edit'),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          Row(
+            children: [
+              Expanded(
+                flex: 2,
+                child: _buildTextField(
+                  'App Store URL',
+                  _iosStoreUrlController,
+                  readOnly: !_can('edit'),
+                ),
+              ),
+              const SizedBox(width: 16),
+              Expanded(
+                flex: 1,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Force Update iOS',
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: Color(0xFF334155),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Switch(
+                      value: _forceUpdateIos,
+                      onChanged:
+                          _can('edit')
+                              ? (val) => setState(() => _forceUpdateIos = val)
+                              : null,
+                      activeColor: const Color(0xFFFFC107),
+                    ),
+                  ],
+                ),
+              ),
+              Expanded(
+                flex: 1,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Optional Update',
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: Color(0xFF334155),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Switch(
+                      value: _optionalUpdateIos,
+                      onChanged:
+                          _can('edit')
+                              ? (val) =>
+                                  setState(() => _optionalUpdateIos = val)
+                              : null,
+                      activeColor: const Color(0xFFFFC107),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          if (_can('edit') && hasAppVersionChanges) ...[
+            const SizedBox(height: 24),
+            Align(
+              alignment: Alignment.centerRight,
+              child: ElevatedButton.icon(
+                onPressed: _isSavingAppVersion ? null : _saveAppVersionSettings,
+                icon:
+                    _isSavingAppVersion
+                        ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(
+                            color: Colors.black,
+                            strokeWidth: 2,
+                          ),
+                        )
+                        : const Icon(
+                          Icons.save_outlined,
+                          color: Colors.black,
+                          size: 18,
+                        ),
+                label: Text(
+                  _isSavingAppVersion ? 'Saving Draft...' : 'Save as Draft',
+                  style: const TextStyle(
+                    color: Colors.black,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 15,
+                  ),
+                ),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFFFFC107),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 20,
+                    vertical: 12,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildMaintenanceModeCard() {
+    return _buildCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _buildSectionHeader(
+            'Maintenance Mode',
+            'Take the platform offline for maintenance.',
+            Icons.build_circle_outlined,
+            const Color(0xFFFEF2F2),
+            const Color(0xFFDC2626),
+          ),
+          const SizedBox(height: 24),
+          Row(
+            children: [
+              const Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Enable Maintenance Mode',
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.bold,
+                        color: Color(0xFF0F172A),
+                      ),
+                    ),
+                    SizedBox(height: 4),
+                    Text(
+                      'When enabled, the app will show the maintenance message.',
+                      style: TextStyle(fontSize: 13, color: Color(0xFF64748B)),
+                    ),
+                  ],
+                ),
+              ),
+              Switch(
+                value: maintenanceMode,
+                onChanged:
+                    _can('edit')
+                        ? (val) => setState(() => maintenanceMode = val)
+                        : null,
+                activeColor: const Color(0xFFDC2626),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          _buildTextField(
+            'Maintenance Message',
+            _maintenanceMessageController,
+            maxLines: 3,
+            readOnly: !_can('edit'),
+          ),
+          if (_can('edit') &&
+              (maintenanceMode != _origMaintenanceMode ||
+                  _maintenanceMessageController.text !=
+                      _origMaintenanceMessage)) ...[
+            const SizedBox(height: 24),
+            Align(
+              alignment: Alignment.centerRight,
+              child: ElevatedButton.icon(
+                onPressed: _isSavingMaintenance ? null : _saveMaintenance,
+                icon:
+                    _isSavingMaintenance
+                        ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(
+                            color: Colors.white,
+                            strokeWidth: 2,
+                          ),
+                        )
+                        : const Icon(
+                          Icons.save_outlined,
+                          color: Colors.white,
+                          size: 18,
+                        ),
+                label: Text(
+                  _isSavingMaintenance
+                      ? 'Saving...'
+                      : 'Save Maintenance Settings',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 15,
+                  ),
+                ),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFFDC2626),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 20,
+                    vertical: 12,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
     );
   }
 

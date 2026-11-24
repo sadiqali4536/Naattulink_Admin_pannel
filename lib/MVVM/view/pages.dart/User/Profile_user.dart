@@ -134,7 +134,7 @@ class _ProfileUserState extends State<ProfileUser> {
   DocumentSnapshot? _lastDocument;
   bool _hasNextPage = true;
   List<UserModel> _users = [];
-  bool _isFetching = true;
+  bool _isFetching = false;
   int _totalCount = 0;
   int _statTotalUsers = 0;
   int _statActiveUsers = 0;
@@ -270,7 +270,7 @@ class _ProfileUserState extends State<ProfileUser> {
     setState(() => _isFetching = true);
     try {
       final db = FirebaseFirestore.instance;
-      Query query = db.collection("users").orderBy('createdAt', descending: true);
+      Query query = db.collection("users");
 
       if (_selectedStatus != "All Status") {
         query = query.where(
@@ -281,7 +281,7 @@ class _ProfileUserState extends State<ProfileUser> {
 
       List<UserModel> loaded = [];
 
-      if (_searchQuery.isNotEmpty || _selectedType != "All Types" || _selectedDateRange != null) {
+      if (true) {
         // Fetch all matching status and filter locally
         final snapshot = await query.get();
         List<UserModel> allMatches = [];
@@ -289,10 +289,11 @@ class _ProfileUserState extends State<ProfileUser> {
           final doc = snapshot.docs[i];
           final data = doc.data() as Map<String, dynamic>;
           final rawUser = UserModel.fromMap(data, doc.id, i);
-          
+
           final role = _userRoles[rawUser.no];
-          final finalUserType = (role != null && role.isNotEmpty) ? role : "Customer";
-          
+          final finalUserType =
+              (role != null && role.isNotEmpty) ? role : "Customer";
+
           final user = UserModel(
             no: rawUser.no,
             name: rawUser.name,
@@ -312,32 +313,79 @@ class _ProfileUserState extends State<ProfileUser> {
 
         final q = _searchQuery.trim().toLowerCase();
 
-        allMatches = allMatches.where((user) {
-          if (user.status.toLowerCase() == "banned") return false;
-          if (user.email.toLowerCase() == 'superadmin@naattulink.com') return false;
-          if (_userRoles.containsKey(user.no) || _superAdminUids.contains(user.no)) return false;
+        allMatches =
+            allMatches.where((user) {
+              if (user.status.toLowerCase() == "banned") return false;
+              if (user.email.toLowerCase() == 'superadmin@naattulink.com')
+                return false;
+              if (_userRoles.containsKey(user.no) ||
+                  _superAdminUids.contains(user.no))
+                return false;
 
-          if (_selectedType != "All Types") {
-            if (user.userType != _selectedType) return false;
-          }
+              if (_selectedType != "All Types") {
+                if (user.userType != _selectedType) return false;
+              }
 
-          if (_selectedDateRange != null && user.createdAt != null) {
-            final docDate = user.createdAt!.toDate();
-            if (docDate.isBefore(_selectedDateRange!.start) ||
-                docDate.isAfter(_selectedDateRange!.end.add(const Duration(days: 1)))) {
-              return false;
+              if (_selectedDateRange != null && user.createdAt != null) {
+                final docDate = user.createdAt!.toDate();
+                if (docDate.isBefore(_selectedDateRange!.start) ||
+                    docDate.isAfter(
+                      _selectedDateRange!.end.add(const Duration(days: 1)),
+                    )) {
+                  return false;
+                }
+              }
+
+              if (q.isNotEmpty) {
+                return user.name.toLowerCase().contains(q) ||
+                    user.phone.toLowerCase().contains(q) ||
+                    user.email.toLowerCase().contains(q) ||
+                    user.userId.toLowerCase().contains(q);
+              }
+
+              return true;
+            }).toList();
+
+        // Sort by createdAt if available, otherwise parse joinedDate
+        DateTime parseJoined(String dateStr) {
+          try {
+            final months = [
+              "Jan",
+              "Feb",
+              "Mar",
+              "Apr",
+              "May",
+              "Jun",
+              "Jul",
+              "Aug",
+              "Sep",
+              "Oct",
+              "Nov",
+              "Dec",
+            ];
+            final parts = dateStr.replaceAll(',', '').split(' ');
+            if (parts.length >= 3) {
+              final monthIdx = months.indexWhere((m) => parts[0].startsWith(m));
+              if (monthIdx != -1) {
+                return DateTime(
+                  int.parse(parts[2]),
+                  monthIdx + 1,
+                  int.parse(parts[1]),
+                );
+              }
             }
-          }
+          } catch (_) {}
+          return DateTime(2000);
+        }
 
-          if (q.isNotEmpty) {
-            return user.name.toLowerCase().contains(q) ||
-                   user.phone.toLowerCase().contains(q) ||
-                   user.email.toLowerCase().contains(q) ||
-                   user.userId.toLowerCase().contains(q);
+        allMatches.sort((a, b) {
+          if (a.createdAt != null && b.createdAt != null) {
+            return b.createdAt!.compareTo(a.createdAt!);
           }
-
-          return true;
-        }).toList();
+          final dateA = a.createdAt?.toDate() ?? parseJoined(a.joinedDate);
+          final dateB = b.createdAt?.toDate() ?? parseJoined(b.joinedDate);
+          return dateB.compareTo(dateA);
+        });
 
         if (isNext) {
           _currentPage++;
@@ -361,59 +409,6 @@ class _ProfileUserState extends State<ProfileUser> {
           loaded = allMatches.sublist(startIndex, endIndex);
         } else {
           loaded = [];
-        }
-      } else {
-        if (isNext && _lastDocument != null) {
-          _pageCursors.add(_lastDocument!);
-          _currentPage++;
-          query = query.startAfterDocument(_lastDocument!);
-        } else if (isPrev && _currentPage > 1) {
-          _currentPage--;
-          _pageCursors.removeLast();
-          if (_pageCursors.isNotEmpty) {
-            query = query.startAfterDocument(_pageCursors.last);
-          }
-        } else if (!isNext && !isPrev) {
-          _currentPage = 1;
-          _pageCursors.clear();
-        }
-
-        query = query.limit(_pageSize);
-        final snapshot = await query.get();
-
-        _hasNextPage = snapshot.docs.length == _pageSize;
-        if (snapshot.docs.isNotEmpty) {
-          _lastDocument = snapshot.docs.last;
-        }
-
-        for (int i = 0; i < snapshot.docs.length; i++) {
-          final doc = snapshot.docs[i];
-          final data = doc.data() as Map<String, dynamic>;
-          final rawUser = UserModel.fromMap(data, doc.id, i);
-          
-          final role = _userRoles[rawUser.no];
-          final finalUserType = (role != null && role.isNotEmpty) ? role : "Customer";
-          
-          final user = UserModel(
-            no: rawUser.no,
-            name: rawUser.name,
-            phone: rawUser.phone,
-            email: rawUser.email,
-            address: rawUser.address,
-            userType: finalUserType,
-            status: rawUser.status,
-            joinedDate: rawUser.joinedDate,
-            points: rawUser.points,
-            userId: rawUser.userId,
-            role: rawUser.role,
-            createdAt: rawUser.createdAt,
-          );
-          
-          if (user.status.toLowerCase() == "banned") continue;
-          if (user.email.toLowerCase() == 'superadmin@naattulink.com') continue;
-          if (_userRoles.containsKey(user.no) || _superAdminUids.contains(user.no)) continue;
-          
-          loaded.add(user);
         }
       }
 
@@ -2272,9 +2267,6 @@ class _ProfileUserState extends State<ProfileUser> {
         final double width = constraints.maxWidth;
 
         final List<UserModel> currentPageUsers = _users;
-        
-        
-        
 
         return SingleChildScrollView(
           controller: _scrollController,
@@ -2328,7 +2320,7 @@ class _ProfileUserState extends State<ProfileUser> {
                 const SizedBox(height: 16),
 
                 // Pagination Footer
-                if (!_isFetching && _users.isNotEmpty) _buildPaginationFooter(),
+                if (!_isFetching) _buildPaginationFooter(),
 
                 if (_isFetching && _users.isNotEmpty)
                   const Padding(
@@ -2961,14 +2953,15 @@ class _ProfileUserState extends State<ProfileUser> {
 
     const columnWidths = <int, TableColumnWidth>{
       0: FixedColumnWidth(50), // Checkbox
-      1: FlexColumnWidth(2.0), // User Details (Avatar & Name/ID)
-      2: FlexColumnWidth(2.2), // Email
-      3: FlexColumnWidth(1.8), // Phone
-      4: FlexColumnWidth(1.2), // User Type badge
-      5: FlexColumnWidth(1.2), // Status dot
-      6: FlexColumnWidth(1.6), // Joined Date
-      7: FlexColumnWidth(1.2), // Points
-      8: FixedColumnWidth(380), // Actions
+      1: FixedColumnWidth(50), // Index
+      2: FlexColumnWidth(2.0), // User Details (Avatar & Name/ID)
+      3: FlexColumnWidth(2.2), // Email
+      4: FlexColumnWidth(1.8), // Phone
+      5: FlexColumnWidth(1.2), // User Type badge
+      6: FlexColumnWidth(1.2), // Status dot
+      7: FlexColumnWidth(1.6), // Joined Date
+      8: FlexColumnWidth(1.2), // Points
+      9: FixedColumnWidth(380), // Actions
     };
     const double tableWidth = 1300;
 
@@ -3018,6 +3011,7 @@ class _ProfileUserState extends State<ProfileUser> {
                           },
                         ),
                       ),
+                      _buildHeaderCell("No."),
                       _buildHeaderCell("User"),
                       _buildHeaderCell("Email"),
                       _buildHeaderCell("Phone"),
@@ -3058,10 +3052,14 @@ class _ProfileUserState extends State<ProfileUser> {
                         defaultVerticalAlignment:
                             TableCellVerticalAlignment.middle,
                         children: [
-                          ...users.map((user) {
+                          ...users.asMap().entries.map((entry) {
+                            final int index = entry.key;
+                            final UserModel user = entry.value;
                             final isChecked = _selectedUserIds.contains(
                               user.no,
                             );
+                            final int serialNumber =
+                                (_currentPage - 1) * _pageSize + index + 1;
                             return TableRow(
                               decoration: const BoxDecoration(
                                 border: Border(
@@ -3084,6 +3082,18 @@ class _ProfileUserState extends State<ProfileUser> {
                                       }
                                     });
                                   },
+                                ),
+                                Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 16.0,
+                                  ),
+                                  child: Text(
+                                    serialNumber.toString(),
+                                    style: GoogleFonts.inter(
+                                      fontSize: 14,
+                                      color: const Color(0xFF475569),
+                                    ),
+                                  ),
                                 ),
                                 // User Column (Avatar + Details)
                                 Padding(
@@ -3614,18 +3624,25 @@ class _ProfileUserState extends State<ProfileUser> {
             children: [
               Text(
                 "Rows per page: ",
-                style: GoogleFonts.inter(fontSize: 14, color: const Color(0xFF64748B)),
+                style: GoogleFonts.inter(
+                  fontSize: 14,
+                  color: const Color(0xFF64748B),
+                ),
               ),
               const SizedBox(width: 8),
               DropdownButtonHideUnderline(
                 child: DropdownButton<int>(
                   value: _pageSize,
-                  items: [10, 20, 50].map((size) {
-                    return DropdownMenuItem<int>(
-                      value: size,
-                      child: Text(size.toString(), style: GoogleFonts.inter(fontSize: 14)),
-                    );
-                  }).toList(),
+                  items:
+                      [10, 20, 50].map((size) {
+                        return DropdownMenuItem<int>(
+                          value: size,
+                          child: Text(
+                            size.toString(),
+                            style: GoogleFonts.inter(fontSize: 14),
+                          ),
+                        );
+                      }).toList(),
                   onChanged: (val) {
                     if (val != null) {
                       setState(() {
@@ -3644,20 +3661,25 @@ class _ProfileUserState extends State<ProfileUser> {
             children: [
               Text(
                 "Page $_currentPage",
-                style: GoogleFonts.inter(fontSize: 14, color: const Color(0xFF64748B)),
+                style: GoogleFonts.inter(
+                  fontSize: 14,
+                  color: const Color(0xFF64748B),
+                ),
               ),
               const SizedBox(width: 16),
               IconButton(
                 icon: const Icon(Icons.chevron_left_rounded),
-                onPressed: _currentPage > 1 && !_isFetching
-                    ? () => _fetchUsers(isPrev: true)
-                    : null,
+                onPressed:
+                    _currentPage > 1 && !_isFetching
+                        ? () => _fetchUsers(isPrev: true)
+                        : null,
               ),
               IconButton(
                 icon: const Icon(Icons.chevron_right_rounded),
-                onPressed: _hasNextPage && !_isFetching
-                    ? () => _fetchUsers(isNext: true)
-                    : null,
+                onPressed:
+                    _hasNextPage && !_isFetching
+                        ? () => _fetchUsers(isNext: true)
+                        : null,
               ),
             ],
           ),

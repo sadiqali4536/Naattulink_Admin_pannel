@@ -291,6 +291,82 @@ service cloud.firestore {
     }
 
     // =========================================================================
+    // sellers & store subscriptions
+    // =========================================================================
+    match /sellers/{sellerId} {
+      allow read: if isAuthenticated();
+      // Seller can create their registration profile
+      allow create: if isAuthenticated() && request.auth.uid == sellerId;
+      // Seller can update their profile, but CANNOT tamper with admin approval or subscription dates
+      allow update: if (isAuthenticated() && request.auth.uid == sellerId &&
+                        !request.resource.data.diff(resource.data).affectedKeys()
+                          .hasAny(['adminVerified', 'subscriptionStartDate', 'subscriptionEndDate', 'subscriptionStatus']))
+                    || isActiveAdmin();
+      allow delete: if isAdmin();
+
+      // Subcollections (subscription, subscription_history, etc.)
+      match /subscription/{docId} {
+        allow read: if isAuthenticated() && (request.auth.uid == sellerId || isActiveAdmin());
+        allow write: if isAuthenticated() && (request.auth.uid == sellerId || isActiveAdmin());
+      }
+
+      match /subscription_history/{historyId} {
+        allow read: if isAuthenticated() && (request.auth.uid == sellerId || isActiveAdmin());
+        allow create: if isAuthenticated() && (request.auth.uid == sellerId || isActiveAdmin());
+        allow update, delete: if isAdmin();
+      }
+    }
+
+    // =========================================================================
+    // store_products collection
+    // =========================================================================
+    match /store_products/{productId} {
+      // Products are readable by anyone browsing the store
+      allow read: if true;
+
+      // Product creation/edit/deletion is strictly restricted:
+      // Seller must have an active, non-expired subscription based on server timestamp
+      function hasActiveSellerSubscription(sellerId) {
+        let seller = get(/databases/$(database)/documents/sellers/$(sellerId)).data;
+        return seller != null
+            && seller.adminVerified == true
+            && seller.subscriptionStatus == 'active'
+            && seller.subscriptionEndDate != null
+            && request.time < seller.subscriptionEndDate;
+      }
+
+      allow create: if isAuthenticated()
+          && request.resource.data.sellerId == request.auth.uid
+          && hasActiveSellerSubscription(request.auth.uid);
+
+      allow update: if isAuthenticated()
+          && resource.data.sellerId == request.auth.uid
+          && hasActiveSellerSubscription(request.auth.uid);
+
+      allow delete: if isAuthenticated()
+          && resource.data.sellerId == request.auth.uid
+          && hasActiveSellerSubscription(request.auth.uid);
+    }
+
+    // =========================================================================
+    // subscription_plans collection
+    // =========================================================================
+    match /subscription_plans/{planId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // =========================================================================
+    // platform_settings collection
+    // =========================================================================
+    match /platform_settings/{docId} {
+      // The frontend app reads Remote Config directly, not Firestore.
+      // Therefore, this collection is strictly internal to the Admin panel.
+      allow read: if isActiveAdmin();
+      allow write: if isSuperAdmin();
+    }
+
+    // =========================================================================
     // Deny everything else by default
     // =========================================================================
     match /{document=**} {

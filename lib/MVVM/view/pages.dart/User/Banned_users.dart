@@ -437,83 +437,110 @@ class _BannedUsersPageState extends State<BannedUsersPage> {
   Future<void> _fetchStats() async {
     try {
       final db = FirebaseFirestore.instance;
-      
-      final totalSnap = await db.collection("users").where("status", whereIn: ["Banned", "banned"]).count().get();
+
+      final totalSnap =
+          await db
+              .collection("users")
+              .where("status", whereIn: ["Banned", "banned"])
+              .count()
+              .get();
       _totalBanned = totalSnap.count ?? 0;
-      
-      final permSnap = await db.collection("users")
-          .where("status", whereIn: ["Banned", "banned"])
-          .where("banType", isEqualTo: "Permanent").count().get();
+
+      final permSnap =
+          await db
+              .collection("users")
+              .where("status", whereIn: ["Banned", "banned"])
+              .where("banType", isEqualTo: "Permanent")
+              .count()
+              .get();
       _permanentBans = permSnap.count ?? 0;
-      
+
       if (mounted) setState(() {});
     } catch (e) {
       print("Error fetching stats: $e");
     }
   }
 
-  Future<void> _fetchBannedUsers({bool isNext = false, bool isPrev = false}) async {
+  Future<void> _fetchBannedUsers({
+    bool isNext = false,
+    bool isPrev = false,
+  }) async {
     if (!mounted) return;
     setState(() => _isLoading = true);
     try {
       final db = FirebaseFirestore.instance;
-      Query query = db.collection("users")
-          .where("status", whereIn: ["Banned", "banned"])
-          .orderBy('bannedOn', descending: true);
+      Query query = db
+          .collection("users")
+          .where("status", whereIn: ["Banned", "banned"]);
 
       List<BannedUserModel> loaded = [];
 
-      if (_searchQuery.isNotEmpty || _selectedBanType != "All Types" || _selectedDuration != "All Durations" || _selectedDateRange != null) {
+      if (_searchQuery.isNotEmpty ||
+          _selectedBanType != "All Types" ||
+          _selectedDuration != "All Durations" ||
+          _selectedDateRange != null) {
         // Local filtering
         final snapshot = await query.get();
         List<BannedUserModel> allMatches = [];
-        
+
         for (int i = 0; i < snapshot.docs.length; i++) {
           final doc = snapshot.docs[i];
           final data = doc.data() as Map<String, dynamic>;
           final name = data['name'] ?? data['username'] ?? 'User';
           final email = data['email'] ?? 'No email';
           final phone = data['phone'] ?? 'No phone';
-          final reason = data['banReason'] ?? data['reason'] ?? 'Violation of community guidelines';
+          final reason =
+              data['banReason'] ??
+              data['reason'] ??
+              'Violation of community guidelines';
           final banType = data['banType'] ?? 'Permanent';
           final bannedOn = data['bannedOn'] ?? data['joinedDate'] ?? 'Recently';
           final bannedBy = data['bannedBy'] ?? 'Admin';
           final banDuration = data['banDuration'] ?? '-';
-          
-          allMatches.add(BannedUserModel(
-            name: name,
-            userId: doc.id,
-            email: email,
-            phone: phone,
-            reason: reason,
-            banType: banType,
-            bannedOn: bannedOn,
-            bannedBy: bannedBy,
-            banDuration: banDuration,
-            status: "Banned",
-            avatarUrl: "https://randomuser.me/api/portraits/men/${i % 10 + 1}.jpg",
-          ));
+
+          allMatches.add(
+            BannedUserModel(
+              name: name,
+              userId: doc.id,
+              email: email,
+              phone: phone,
+              reason: reason,
+              banType: banType,
+              bannedOn: bannedOn,
+              bannedBy: bannedBy,
+              banDuration: banDuration,
+              status: "Banned",
+              avatarUrl:
+                  "https://randomuser.me/api/portraits/men/${i % 10 + 1}.jpg",
+            ),
+          );
         }
 
         final q = _searchQuery.trim().toLowerCase();
 
-        allMatches = allMatches.where((user) {
-          if (_selectedBanType != "All Types" && user.banType != _selectedBanType) return false;
-          if (_selectedDuration != "All Durations" && user.banDuration != _selectedDuration && !user.banDuration.contains(_selectedDuration)) return false;
-          
-          if (_selectedDateRange != null) {
-             // simplified date check
-          }
+        allMatches =
+            allMatches.where((user) {
+              if (_selectedBanType != "All Types" &&
+                  user.banType != _selectedBanType)
+                return false;
+              if (_selectedDuration != "All Durations" &&
+                  user.banDuration != _selectedDuration &&
+                  !user.banDuration.contains(_selectedDuration))
+                return false;
 
-          if (q.isNotEmpty) {
-            return user.name.toLowerCase().contains(q) ||
-                   user.email.toLowerCase().contains(q) ||
-                   user.phone.contains(q) ||
-                   user.reason.toLowerCase().contains(q);
-          }
+              if (_selectedDateRange != null) {
+                // simplified date check
+              }
 
-          return true;
-        }).toList();
+              if (q.isNotEmpty) {
+                return user.name.toLowerCase().contains(q) ||
+                    user.email.toLowerCase().contains(q) ||
+                    user.phone.contains(q) ||
+                    user.reason.toLowerCase().contains(q);
+              }
+
+              return true;
+            }).toList();
 
         if (isNext) {
           _currentPage++;
@@ -568,25 +595,31 @@ class _BannedUsersPageState extends State<BannedUsersPage> {
           final name = data['name'] ?? data['username'] ?? 'User';
           final email = data['email'] ?? 'No email';
           final phone = data['phone'] ?? 'No phone';
-          final reason = data['banReason'] ?? data['reason'] ?? 'Violation of community guidelines';
+          final reason =
+              data['banReason'] ??
+              data['reason'] ??
+              'Violation of community guidelines';
           final banType = data['banType'] ?? 'Permanent';
           final bannedOn = data['bannedOn'] ?? data['joinedDate'] ?? 'Recently';
           final bannedBy = data['bannedBy'] ?? 'Admin';
           final banDuration = data['banDuration'] ?? '-';
-          
-          loaded.add(BannedUserModel(
-            name: name,
-            userId: doc.id,
-            email: email,
-            phone: phone,
-            reason: reason,
-            banType: banType,
-            bannedOn: bannedOn,
-            bannedBy: bannedBy,
-            banDuration: banDuration,
-            status: "Banned",
-            avatarUrl: "https://randomuser.me/api/portraits/men/${i % 10 + 1}.jpg",
-          ));
+
+          loaded.add(
+            BannedUserModel(
+              name: name,
+              userId: doc.id,
+              email: email,
+              phone: phone,
+              reason: reason,
+              banType: banType,
+              bannedOn: bannedOn,
+              bannedBy: bannedBy,
+              banDuration: banDuration,
+              status: "Banned",
+              avatarUrl:
+                  "https://randomuser.me/api/portraits/men/${i % 10 + 1}.jpg",
+            ),
+          );
         }
       }
 
@@ -699,7 +732,7 @@ class _BannedUsersPageState extends State<BannedUsersPage> {
               const SizedBox(height: 16),
 
               // Table Footer
-              if (!_isLoading && _users.isNotEmpty) _buildPaginationFooter(),
+              if (!_isLoading) _buildPaginationFooter(),
             ],
           ),
         );
@@ -715,7 +748,8 @@ class _BannedUsersPageState extends State<BannedUsersPage> {
       crossAxisCount = 2;
     }
 
-    final double itemWidth = (width - (crossAxisCount - 1) * 16) / crossAxisCount;
+    final double itemWidth =
+        (width - (crossAxisCount - 1) * 16) / crossAxisCount;
     const double itemHeight = 115;
     final double aspectRatio = itemWidth / itemHeight;
 
@@ -1529,18 +1563,25 @@ class _BannedUsersPageState extends State<BannedUsersPage> {
             children: [
               Text(
                 "Rows per page: ",
-                style: GoogleFonts.inter(fontSize: 14, color: const Color(0xFF64748B)),
+                style: GoogleFonts.inter(
+                  fontSize: 14,
+                  color: const Color(0xFF64748B),
+                ),
               ),
               const SizedBox(width: 8),
               DropdownButtonHideUnderline(
                 child: DropdownButton<int>(
                   value: _pageSize,
-                  items: [10, 20, 50].map((size) {
-                    return DropdownMenuItem<int>(
-                      value: size,
-                      child: Text(size.toString(), style: GoogleFonts.inter(fontSize: 14)),
-                    );
-                  }).toList(),
+                  items:
+                      [10, 20, 50].map((size) {
+                        return DropdownMenuItem<int>(
+                          value: size,
+                          child: Text(
+                            size.toString(),
+                            style: GoogleFonts.inter(fontSize: 14),
+                          ),
+                        );
+                      }).toList(),
                   onChanged: (val) {
                     if (val != null) {
                       setState(() {
@@ -1559,20 +1600,25 @@ class _BannedUsersPageState extends State<BannedUsersPage> {
             children: [
               Text(
                 "Page $_currentPage",
-                style: GoogleFonts.inter(fontSize: 14, color: const Color(0xFF64748B)),
+                style: GoogleFonts.inter(
+                  fontSize: 14,
+                  color: const Color(0xFF64748B),
+                ),
               ),
               const SizedBox(width: 16),
               IconButton(
                 icon: const Icon(Icons.chevron_left_rounded),
-                onPressed: _currentPage > 1 && !_isLoading
-                    ? () => _fetchBannedUsers(isPrev: true)
-                    : null,
+                onPressed:
+                    _currentPage > 1 && !_isLoading
+                        ? () => _fetchBannedUsers(isPrev: true)
+                        : null,
               ),
               IconButton(
                 icon: const Icon(Icons.chevron_right_rounded),
-                onPressed: _hasNextPage && !_isLoading
-                    ? () => _fetchBannedUsers(isNext: true)
-                    : null,
+                onPressed:
+                    _hasNextPage && !_isLoading
+                        ? () => _fetchBannedUsers(isNext: true)
+                        : null,
               ),
             ],
           ),

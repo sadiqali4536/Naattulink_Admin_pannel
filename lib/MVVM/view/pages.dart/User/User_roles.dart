@@ -464,9 +464,7 @@ class _UserRolesPageState extends State<UserRolesPage> {
     setState(() => _isLoading = true);
     try {
       final db = FirebaseFirestore.instance;
-      Query query = db
-          .collection("roles")
-          .orderBy('createdAt', descending: true);
+      Query query = db.collection("roles");
 
       List<RoleModel> loaded = [];
 
@@ -851,7 +849,7 @@ class _UserRolesPageState extends State<UserRolesPage> {
               const SizedBox(height: 16),
 
               // Footer counters
-              if (!_isLoading && _roles.isNotEmpty) _buildPaginationFooter(),
+              if (!_isLoading) _buildPaginationFooter(),
             ],
           ),
         );

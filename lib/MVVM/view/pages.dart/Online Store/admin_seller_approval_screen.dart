@@ -663,37 +663,121 @@ class _AdminSellerApprovalScreenState extends State<AdminSellerApprovalScreen> {
 
       final approvalDate = DateTime.now();
 
-      // Subscription starts the next day (00:00:00)
-      final subscriptionStartDate = DateTime(
-        approvalDate.year,
-        approvalDate.month,
-        approvalDate.day + 1,
-      );
+      // Check existing subscription to apply renewal policy
+      final sellerSnap = await sellerRef.get();
+      final sellerData = sellerSnap.data() ?? {};
 
-      // End date is start + duration - 1 (23:59:59.999)
-      final subscriptionEndDate = DateTime(
-        subscriptionStartDate.year,
-        subscriptionStartDate.month,
-        subscriptionStartDate.day + planDurationDays - 1,
-        23,
-        59,
-        59,
-        999,
-      );
+      DateTime? currentEndDate;
+      if (sellerData['subscriptionEndDate'] is Timestamp) {
+        currentEndDate = (sellerData['subscriptionEndDate'] as Timestamp).toDate();
+      }
 
-      await sellerRef.update({
+      final bool isBeforeExpiry =
+          currentEndDate != null && currentEndDate.isAfter(approvalDate);
+
+      DateTime subscriptionStartDate;
+      DateTime subscriptionEndDate;
+
+      if (isBeforeExpiry) {
+        // Renewal before expiry: Extend from existing expiry date
+        subscriptionStartDate = currentEndDate!;
+        subscriptionEndDate = DateTime(
+          subscriptionStartDate.year,
+          subscriptionStartDate.month,
+          subscriptionStartDate.day + planDurationDays,
+          23,
+          59,
+          59,
+          999,
+        );
+      } else {
+        // First approval or renewal after expiry: Start from renewal activation date
+        subscriptionStartDate = DateTime(
+          approvalDate.year,
+          approvalDate.month,
+          approvalDate.day,
+          0,
+          0,
+          0,
+        );
+        subscriptionEndDate = DateTime(
+          subscriptionStartDate.year,
+          subscriptionStartDate.month,
+          subscriptionStartDate.day + planDurationDays - 1,
+          23,
+          59,
+          59,
+          999,
+        );
+      }
+
+      final int effectiveDuration = planDurationDays;
+      final String planName = sellerData['pendingPlanName'] ??
+          sellerData['selectedPlanName'] ??
+          'Store Plan';
+      final String planId = sellerData['pendingPlanId'] ??
+          sellerData['selectedPlanId'] ??
+          '';
+
+      final batch = FirebaseFirestore.instance.batch();
+
+      // 1. Update seller document
+      batch.update(sellerRef, {
         'registrationStatus': 'approved',
         'subscriptionStatus': 'active',
+        'renewalStatus': 'none',
         'adminVerified': true,
         'storeAccess': true,
         'subscriptionStartDate': Timestamp.fromDate(subscriptionStartDate),
         'subscriptionEndDate': Timestamp.fromDate(subscriptionEndDate),
-        'subscriptionDuration': planDurationDays,
+        'subscriptionDuration': effectiveDuration,
+        'planDurationDays': effectiveDuration,
         'approvedAt': Timestamp.fromDate(approvalDate),
+        'lastRenewedAt': Timestamp.fromDate(approvalDate),
         'verifiedAt': Timestamp.fromDate(approvalDate),
         'verifiedBy': adminUserId,
+        'pendingPlanId': FieldValue.delete(),
+        'pendingPlanName': FieldValue.delete(),
+        'pendingPlanDuration': FieldValue.delete(),
+        'pendingPlanPrice': FieldValue.delete(),
+        'pendingTransactionId': FieldValue.delete(),
+        'pendingPaymentMethod': FieldValue.delete(),
         'updatedAt': FieldValue.serverTimestamp(),
       });
+
+      // 2. Update subscription/details
+      final detailsRef = sellerRef.collection('subscription').doc('details');
+      batch.set(detailsRef, {
+        'sellerId': sellerId,
+        'planId': planId,
+        'planName': planName,
+        'durationDays': effectiveDuration,
+        'startDate': Timestamp.fromDate(subscriptionStartDate),
+        'expiryDate': Timestamp.fromDate(subscriptionEndDate),
+        'lastRenewedAt': Timestamp.fromDate(approvalDate),
+        'renewalStatus': 'none',
+        'updatedAt': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true));
+
+      // 3. Record in subscription_history subcollection
+      final historyRef = sellerRef.collection('subscription_history').doc();
+      batch.set(historyRef, {
+        'historyId': historyRef.id,
+        'sellerId': sellerId,
+        'planId': planId,
+        'planName': planName,
+        'durationDays': effectiveDuration,
+        'startDate': Timestamp.fromDate(subscriptionStartDate),
+        'expiryDate': Timestamp.fromDate(subscriptionEndDate),
+        'actionType': isBeforeExpiry ? 'renewal_extended' : 'approval_activated',
+        'paymentMethod': sellerData['pendingPaymentMethod'] ?? 'Admin Approved',
+        'transactionId': sellerData['pendingTransactionId'] ?? 'ADMIN-${approvalDate.millisecondsSinceEpoch}',
+        'performedBy': 'admin',
+        'adminNotes': 'Approved via Admin Panel',
+        'timestamp': FieldValue.serverTimestamp(),
+      });
+
+      await batch.commit();
       if (mounted) {
         Navigator.pop(context); // close dialog
         ScaffoldMessenger.of(context).showSnackBar(
@@ -1026,7 +1110,7 @@ class _ExpandableSellerRowState extends State<ExpandableSellerRow> {
     final name = data['sellerName'] ?? data['fullName'] ?? 'Unknown Seller';
     final storeName = data['storeName'] ?? '-';
     final phone = data['phone'] ?? data['phoneNumber']?.toString() ?? 'N/A';
-    final planName = data['selectedPlanName'] ?? 'Premium Plan';
+    final planName = data['selectedPlanName'] ?? data['currentPlan'] ?? '';
     final planPrice = data['planPrice'] ?? 499;
     final planDuration = data['planDurationDays'] ?? 30;
     final status = data['registrationStatus'] ?? 'pending_verification';
@@ -1406,14 +1490,20 @@ class _ExpandableSellerRowState extends State<ExpandableSellerRow> {
                 ),
                 const SizedBox(width: 32),
                 Expanded(
-                  child: FutureBuilder<DocumentSnapshot>(
-                    future:
-                        FirebaseFirestore.instance
-                            .collection('sellers')
-                            .doc(widget.doc.id)
-                            .collection('subscription')
-                            .doc('details')
-                            .get(),
+                  child: FutureBuilder<List<dynamic>>(
+                    future: Future.wait([
+                      FirebaseFirestore.instance
+                          .collection('sellers')
+                          .doc(widget.doc.id)
+                          .collection('subscription')
+                          .doc('details')
+                          .get(),
+                      FirebaseFirestore.instance
+                          .collection('payments')
+                          .where('userId', isEqualTo: widget.doc.id)
+                          .where('type', isEqualTo: 'subscription')
+                          .get(),
+                    ]),
                     builder: (context, snapshot) {
                       if (snapshot.connectionState == ConnectionState.waiting) {
                         return const Align(
@@ -1425,36 +1515,153 @@ class _ExpandableSellerRowState extends State<ExpandableSellerRow> {
                           ),
                         );
                       }
-                      if (snapshot.hasError ||
-                          !snapshot.hasData ||
-                          !snapshot.data!.exists) {
+
+                      // Check the seller doc directly just in case the query fails or is empty
+                      final sellerData =
+                          widget.doc.data() as Map<String, dynamic>;
+                      final directPaymentId = sellerData['lastPaymentId'];
+                      final directSubStatus = sellerData['subscriptionStatus'];
+
+                      Map<String, dynamic>? subData;
+                      String? extractedBookingId;
+                      if (snapshot.hasData) {
+                        final docSnapshot =
+                            snapshot.data![0] as DocumentSnapshot;
+                        final querySnapshot =
+                            snapshot.data![1] as QuerySnapshot;
+
+                        if (docSnapshot.exists) {
+                          subData = docSnapshot.data() as Map<String, dynamic>;
+                          extractedBookingId = subData['bookingId'];
+                        } else if (querySnapshot.docs.isNotEmpty) {
+                          final docs = querySnapshot.docs.toList();
+                          docs.sort((a, b) {
+                            final aData = a.data() as Map<String, dynamic>;
+                            final bData = b.data() as Map<String, dynamic>;
+                            final aTime =
+                                aData['paymentSubmittedAt'] as Timestamp?;
+                            final bTime =
+                                bData['paymentSubmittedAt'] as Timestamp?;
+                            if (aTime == null && bTime == null) return 0;
+                            if (aTime == null) return 1;
+                            if (bTime == null) return -1;
+                            return bTime.compareTo(aTime); // descending
+                          });
+                          subData = docs.first.data() as Map<String, dynamic>;
+                          extractedBookingId = docs.first.id;
+                        }
+                      }
+
+                      if (subData == null) {
+                        if (directPaymentId != null &&
+                            directPaymentId.toString().isNotEmpty) {
+                          return Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              _buildDetailItem("Payment Mode", "UPI (Direct)"),
+                              const SizedBox(height: 16),
+                              _buildDetailItem(
+                                "Txn ID",
+                                directPaymentId.toString(),
+                              ),
+                              const SizedBox(height: 16),
+                              _buildDetailItem(
+                                "Status",
+                                directSubStatus?.toString() ?? "N/A",
+                              ),
+                            ],
+                          );
+                        }
+
                         return const Text(
                           "No payment details",
                           style: TextStyle(color: Colors.grey, fontSize: 12),
                         );
                       }
 
-                      final subData =
-                          snapshot.data!.data() as Map<String, dynamic>;
-                      final paymentDate = subData['paymentDate'] ?? 'N/A';
-                      final paymentMethod = subData['paymentMethod'] ?? 'N/A';
-                      final transactionId = subData['transactionId'] ?? 'N/A';
-                      final paymentStatus = subData['paymentStatus'] ?? 'N/A';
-                      final paymentTime = subData['paymentTime'] ?? '';
+                      // Remove re-declaration of subData
+
+                      final paymentDateRaw =
+                          subData['paymentDate'] ??
+                          subData['paymentSubmittedAt'];
+                      final paymentTimeRaw = subData['paymentTime'];
+                      String dateStr = 'N/A';
+
+                      if (paymentDateRaw != null) {
+                        if (paymentDateRaw is Timestamp) {
+                          dateStr = _formatDate(
+                            paymentDateRaw.toDate(),
+                          ).replaceAll('\n', ' ');
+                        } else if (paymentDateRaw is String) {
+                          dateStr = paymentDateRaw;
+                          if (paymentTimeRaw != null &&
+                              paymentTimeRaw is String) {
+                            String formattedTime = paymentTimeRaw;
+                            try {
+                              final parts = paymentTimeRaw.split(':');
+                              if (parts.length >= 2) {
+                                int hour = int.parse(parts[0]);
+                                final minute = parts[1].padLeft(2, '0');
+                                final ampm = hour >= 12 ? 'PM' : 'AM';
+                                if (hour > 12) hour -= 12;
+                                if (hour == 0) hour = 12;
+                                formattedTime = '$hour:$minute $ampm';
+                              }
+                            } catch (e) {
+                              // Fallback to original if parsing fails
+                            }
+                            dateStr += " $formattedTime";
+                          }
+                        }
+                      }
+
+                      final paymentMethod = subData['paymentMethod'] ?? 'UPI';
+                      final transactionId =
+                          subData['transactionId'] ??
+                          subData['paymentId'] ??
+                          directPaymentId ??
+                          'N/A';
+                      final paymentStatus =
+                          subData['paymentStatus'] ?? directSubStatus ?? 'N/A';
+                      final amount = sellerData['planPrice'] ?? 'N/A';
+                      final actualPlan =
+                          sellerData['selectedPlanName'] ??
+                          sellerData['currentPlan'] ??
+                          'Premium Plan';
+                      final bookingIdDisplay =
+                          extractedBookingId ?? subData['bookingId'] ?? 'N/A';
+
+                      String displayStatus = paymentStatus.toString();
+                      if (displayStatus.toLowerCase() == 'completed') {
+                        displayStatus = 'Paid';
+                      }
 
                       return Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          _buildDetailItem("Payment Method", paymentMethod),
+                          _buildDetailItem("Item Name", "Seller Subscription"),
+                          const SizedBox(height: 16),
+                          _buildDetailItem(
+                            "Selected Plan",
+                            actualPlan.toString(),
+                          ),
+                          const SizedBox(height: 16),
+                          _buildDetailItem(
+                            "Subscription Plan ID",
+                            subData['planId'] ??
+                                sellerData['selectedPlanId'] ??
+                                bookingIdDisplay,
+                          ),
+                          const SizedBox(height: 16),
+                          _buildDetailItem("Payment Mode", paymentMethod),
                           const SizedBox(height: 16),
                           _buildDetailItem("Txn ID", transactionId),
                           const SizedBox(height: 16),
-                          _buildDetailItem("Payment Status", paymentStatus),
+                          _buildDetailItem("Status", displayStatus),
                           const SizedBox(height: 16),
-                          _buildDetailItem(
-                            "Paid On",
-                            "$paymentDate $paymentTime".trim(),
-                          ),
+                          _buildDetailItem("Paid On", dateStr),
+                          const SizedBox(height: 16),
+                          _buildDetailItem("Amount", "₹$amount"),
                         ],
                       );
                     },

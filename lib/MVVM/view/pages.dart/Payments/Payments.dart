@@ -795,11 +795,20 @@ class _PaymentPageState extends State<PaymentPage> {
                   formattedDate = data['dateTime'].toString();
                 }
 
+                String itemName = data['itemName']?.toString() ?? '';
+                if (data['type'] == 'subscription') {
+                  final planName = data['planName']?.toString() ?? 'Plan';
+                  itemName = 'Seller Subscription\n($planName)';
+                }
+
+                String finalAmount =
+                    amtStr.startsWith('₹') ? amtStr : '₹$amtStr';
+
                 return {
                   'id': doc.id,
                   'transactionId': data['transactionId']?.toString() ?? '',
-                  'itemName': data['itemName']?.toString() ?? '',
-                  'amount': data['amount']?.toString() ?? '',
+                  'itemName': itemName,
+                  'amount': finalAmount,
                   'bookingId': data['bookingId']?.toString() ?? '',
                   'paymentMode': data['paymentMode']?.toString() ?? '',
                   'status': data['status']?.toString() ?? '',
@@ -1157,340 +1166,391 @@ class _PaymentPageState extends State<PaymentPage> {
                                 controller: _horizontalScrollController,
                                 scrollDirection: Axis.horizontal,
                                 child: Container(
-                                  width: constraints.maxWidth > 1500 ? constraints.maxWidth : 1500,
+                                  width:
+                                      constraints.maxWidth > 1500
+                                          ? constraints.maxWidth
+                                          : 1500,
                                   child: Table(
-                                columnWidths: {
-                                  0: const FlexColumnWidth(0.7), // No.
-                                  1: const FlexColumnWidth(
-                                    1.8,
-                                  ), // Transaction ID
-                                  2: const FlexColumnWidth(1.5), // Item Name
-                                  3: const FlexColumnWidth(1.0), // Amount
-                                  4: const FlexColumnWidth(1.2), // Booking ID
-                                  5: const FlexColumnWidth(1.2), // Payment Mode
-                                  6: const FlexColumnWidth(1.3), // Status
-                                  7: const FlexColumnWidth(1.2), // Date
-                                  8: const FlexColumnWidth(1.2), // Time
-                                  if (_session.hasPermission(
-                                    Modules.payments,
-                                    'payment_status',
-                                  ))
-                                    9: const FlexColumnWidth(1.4), // Action
-                                },
-                                defaultVerticalAlignment:
-                                    TableCellVerticalAlignment.middle,
-                                children: [
-                                  // Header Row
-                                  TableRow(
-                                    decoration: const BoxDecoration(
-                                      color: Color(0xFFF8FAFC),
-                                      border: Border(
-                                        bottom: BorderSide(
-                                          color: Color(0xFFE2E8F0),
-                                          width: 1,
-                                        ),
-                                      ),
-                                    ),
-                                    children: [
-                                      _buildHeaderCell("No."),
-                                      _buildHeaderCell("Transaction ID"),
-                                      _buildHeaderCell("Item Name"),
-                                      _buildHeaderCell("Amount"),
-                                      _buildHeaderCell("Booking ID"),
-                                      _buildHeaderCell("Payment Mode"),
-                                      _buildHeaderCell("Status"),
-                                      _buildHeaderCell("Date"),
-                                      _buildHeaderCell("Time"),
+                                    columnWidths: {
+                                      0: const FlexColumnWidth(0.7), // No.
+                                      1: const FlexColumnWidth(
+                                        1.8,
+                                      ), // Transaction ID
+                                      2: const FlexColumnWidth(
+                                        1.5,
+                                      ), // Item Name
+                                      3: const FlexColumnWidth(1.0), // Amount
+                                      4: const FlexColumnWidth(
+                                        1.2,
+                                      ), // Booking ID
+                                      5: const FlexColumnWidth(
+                                        1.2,
+                                      ), // Payment Mode
+                                      6: const FlexColumnWidth(1.3), // Status
+                                      7: const FlexColumnWidth(1.2), // Date
+                                      8: const FlexColumnWidth(1.2), // Time
                                       if (_session.hasPermission(
                                         Modules.payments,
                                         'payment_status',
                                       ))
-                                        _buildHeaderCell("Action"),
-                                    ],
-                                  ),
-
-                                  // Data Rows
-                                  ...filteredTransactions.asMap().entries.map((
-                                    entry,
-                                  ) {
-                                    int index = entry.key;
-                                    var tx = entry.value;
-                                    return TableRow(
-                                      decoration: const BoxDecoration(
-                                        border: Border(
-                                          bottom: BorderSide(
-                                            color: Color(0xFFF1F5F9),
-                                            width: 1,
+                                        9: const FlexColumnWidth(1.4), // Action
+                                    },
+                                    defaultVerticalAlignment:
+                                        TableCellVerticalAlignment.middle,
+                                    children: [
+                                      // Header Row
+                                      TableRow(
+                                        decoration: const BoxDecoration(
+                                          color: Color(0xFFF8FAFC),
+                                          border: Border(
+                                            bottom: BorderSide(
+                                              color: Color(0xFFE2E8F0),
+                                              width: 1,
+                                            ),
                                           ),
                                         ),
+                                        children: [
+                                          _buildHeaderCell("No."),
+                                          _buildHeaderCell("Transaction ID"),
+                                          _buildHeaderCell("Item Name"),
+                                          _buildHeaderCell("Amount"),
+                                          _buildHeaderCell("Booking ID"),
+                                          _buildHeaderCell("Payment Mode"),
+                                          _buildHeaderCell("Status"),
+                                          _buildHeaderCell("Date"),
+                                          _buildHeaderCell("Time"),
+                                          if (_session.hasPermission(
+                                            Modules.payments,
+                                            'payment_status',
+                                          ))
+                                            _buildHeaderCell("Action"),
+                                        ],
                                       ),
-                                      children: [
-                                        Padding(
-                                          padding: const EdgeInsets.symmetric(
-                                            vertical: 12.0,
-                                            horizontal: 16.0,
-                                          ),
-                                          child: Text(
-                                            (index + 1).toString(),
-                                            style: GoogleFonts.inter(
-                                              fontSize: 13,
-                                              color: const Color(0xFF475569),
+
+                                      // Data Rows
+                                      ...filteredTransactions.asMap().entries.map((
+                                        entry,
+                                      ) {
+                                        int index = entry.key;
+                                        var tx = entry.value;
+                                        return TableRow(
+                                          decoration: const BoxDecoration(
+                                            border: Border(
+                                              bottom: BorderSide(
+                                                color: Color(0xFFF1F5F9),
+                                                width: 1,
+                                              ),
                                             ),
                                           ),
-                                        ),
-                                        Padding(
-                                          padding: const EdgeInsets.symmetric(
-                                            vertical: 12.0,
-                                            horizontal: 16.0,
-                                          ),
-                                          child: Text(
-                                            tx['transactionId']!,
-                                            style: GoogleFonts.inter(
-                                              fontSize: 13,
-                                              color: const Color(0xFF475569),
-                                            ),
-                                          ),
-                                        ),
-                                        Padding(
-                                          padding: const EdgeInsets.symmetric(
-                                            vertical: 12.0,
-                                            horizontal: 16.0,
-                                          ),
-                                          child: Row(
-                                            children: [
-                                              if (tx['imageUrl'] != null &&
-                                                  tx['imageUrl']!
-                                                      .isNotEmpty) ...[
-                                                ClipRRect(
-                                                  borderRadius:
-                                                      BorderRadius.circular(4),
-                                                  child: Image.network(
-                                                    tx['imageUrl']!,
-                                                    width: 24,
-                                                    height: 24,
-                                                    fit: BoxFit.cover,
-                                                    errorBuilder:
-                                                        (c, e, s) => const Icon(
-                                                          Icons
-                                                              .image_not_supported,
-                                                          size: 24,
-                                                          color: Colors.grey,
-                                                        ),
+                                          children: [
+                                            Padding(
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                    vertical: 12.0,
+                                                    horizontal: 16.0,
                                                   ),
-                                                ),
-                                                const SizedBox(width: 8),
-                                              ],
-                                              Expanded(
-                                                child: Text(
-                                                  tx['itemName']!,
-                                                  style: GoogleFonts.inter(
-                                                    fontSize: 13,
-                                                    color: const Color(
-                                                      0xFF475569,
-                                                    ),
+                                              child: Text(
+                                                (index + 1).toString(),
+                                                style: GoogleFonts.inter(
+                                                  fontSize: 13,
+                                                  color: const Color(
+                                                    0xFF475569,
                                                   ),
-                                                  overflow:
-                                                      TextOverflow.ellipsis,
                                                 ),
                                               ),
-                                            ],
-                                          ),
-                                        ),
-                                        Padding(
-                                          padding: const EdgeInsets.symmetric(
-                                            vertical: 12.0,
-                                            horizontal: 16.0,
-                                          ),
-                                          child: Text(
-                                            tx['amount']!,
-                                            style: GoogleFonts.inter(
-                                              fontSize: 13,
-                                              color: const Color(0xFF475569),
                                             ),
-                                          ),
-                                        ),
-                                        Padding(
-                                          padding: const EdgeInsets.symmetric(
-                                            vertical: 12.0,
-                                            horizontal: 16.0,
-                                          ),
-                                          child: Text(
-                                            tx['bookingId']!,
-                                            style: GoogleFonts.inter(
-                                              fontSize: 13,
-                                              color: const Color(0xFF475569),
+                                            Padding(
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                    vertical: 12.0,
+                                                    horizontal: 16.0,
+                                                  ),
+                                              child: Text(
+                                                tx['transactionId']!,
+                                                style: GoogleFonts.inter(
+                                                  fontSize: 13,
+                                                  color: const Color(
+                                                    0xFF475569,
+                                                  ),
+                                                ),
+                                              ),
                                             ),
-                                          ),
-                                        ),
-                                        Padding(
-                                          padding: const EdgeInsets.symmetric(
-                                            vertical: 12.0,
-                                            horizontal: 16.0,
-                                          ),
-                                          child: Text(
-                                            tx['paymentMode']!,
-                                            style: GoogleFonts.inter(
-                                              fontSize: 13,
-                                              fontWeight: FontWeight.w500,
-                                              color: const Color(0xFF475569),
-                                            ),
-                                          ),
-                                        ),
-                                        Padding(
-                                          padding: const EdgeInsets.symmetric(
-                                            vertical: 12.0,
-                                            horizontal: 16.0,
-                                          ),
-                                          child: Align(
-                                            alignment: Alignment.centerLeft,
-                                            child: Builder(
-                                              builder: (context) {
-                                                final st = tx['status']!;
-                                                final stColor =
-                                                    st.toLowerCase() == 'refund'
-                                                        ? const Color(
-                                                          0xFFF59E0B,
-                                                        ) // Orange
-                                                        : st.toLowerCase() ==
-                                                            'unpaid'
-                                                        ? const Color(
-                                                          0xFFEF4444,
-                                                        ) // Red
-                                                        : const Color(
-                                                          0xFF10B981,
-                                                        ); // Green
-
-                                                return Container(
-                                                  padding:
-                                                      const EdgeInsets.symmetric(
-                                                        horizontal: 12,
-                                                        vertical: 4,
+                                            Padding(
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                    vertical: 12.0,
+                                                    horizontal: 16.0,
+                                                  ),
+                                              child: Row(
+                                                children: [
+                                                  if (tx['imageUrl'] != null &&
+                                                      tx['imageUrl']!
+                                                          .isNotEmpty) ...[
+                                                    ClipRRect(
+                                                      borderRadius:
+                                                          BorderRadius.circular(
+                                                            4,
+                                                          ),
+                                                      child: Image.network(
+                                                        tx['imageUrl']!,
+                                                        width: 24,
+                                                        height: 24,
+                                                        fit: BoxFit.cover,
+                                                        errorBuilder:
+                                                            (
+                                                              c,
+                                                              e,
+                                                              s,
+                                                            ) => const Icon(
+                                                              Icons
+                                                                  .image_not_supported,
+                                                              size: 24,
+                                                              color:
+                                                                  Colors.grey,
+                                                            ),
                                                       ),
-                                                  decoration: BoxDecoration(
-                                                    color: stColor.withValues(
-                                                      alpha: 0.1,
                                                     ),
-                                                    borderRadius:
-                                                        BorderRadius.circular(
-                                                          20,
+                                                    const SizedBox(width: 8),
+                                                  ],
+                                                  Expanded(
+                                                    child: Text(
+                                                      tx['itemName']!,
+                                                      style: GoogleFonts.inter(
+                                                        fontSize: 13,
+                                                        color: const Color(
+                                                          0xFF475569,
                                                         ),
-                                                  ),
-                                                  child: Row(
-                                                    mainAxisSize:
-                                                        MainAxisSize.min,
-                                                    children: [
-                                                      Container(
-                                                        width: 6,
-                                                        height: 6,
-                                                        decoration:
-                                                            BoxDecoration(
-                                                              color: stColor,
-                                                              shape:
-                                                                  BoxShape
-                                                                      .circle,
-                                                            ),
                                                       ),
-                                                      const SizedBox(width: 6),
-                                                      Text(
-                                                        st,
-                                                        style:
-                                                            GoogleFonts.inter(
-                                                              color: stColor,
-                                                              fontWeight:
-                                                                  FontWeight
-                                                                      .w600,
-                                                              fontSize: 12,
-                                                            ),
-                                                      ),
-                                                    ],
-                                                  ),
-                                                );
-                                              },
-                                            ),
-                                          ),
-                                        ),
-                                        Padding(
-                                          padding: const EdgeInsets.symmetric(
-                                            vertical: 12.0,
-                                            horizontal: 16.0,
-                                          ),
-                                          child: Text(
-                                            tx['date']!,
-                                            style: GoogleFonts.inter(
-                                              fontSize: 13,
-                                              color: const Color(0xFF475569),
-                                            ),
-                                          ),
-                                        ),
-                                        Padding(
-                                          padding: const EdgeInsets.symmetric(
-                                            vertical: 12.0,
-                                            horizontal: 16.0,
-                                          ),
-                                          child: Text(
-                                            tx['time']!,
-                                            style: GoogleFonts.inter(
-                                              fontSize: 13,
-                                              color: const Color(0xFF475569),
-                                            ),
-                                          ),
-                                        ),
-                                        if (_session.hasPermission(
-                                          Modules.payments,
-                                          'payment_status',
-                                        ))
-                                          Padding(
-                                            padding: const EdgeInsets.symmetric(
-                                              vertical: 12.0,
-                                              horizontal: 8.0,
-                                            ),
-                                            child: ElevatedButton(
-                                              onPressed:
-                                                  () => _showChangeStatusDialog(
-                                                    tx,
-                                                  ),
-                                              style: ElevatedButton.styleFrom(
-                                                backgroundColor:
-                                                    const Color.fromARGB(
-                                                      255,
-                                                      18,
-                                                      74,
-                                                      163,
+                                                      overflow:
+                                                          TextOverflow.ellipsis,
                                                     ),
-                                                foregroundColor: Colors.white,
-                                                elevation: 0,
-                                                side: BorderSide.none,
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
+                                            Padding(
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                    vertical: 12.0,
+                                                    horizontal: 16.0,
+                                                  ),
+                                              child: Text(
+                                                tx['amount']!,
+                                                style: GoogleFonts.inter(
+                                                  fontSize: 13,
+                                                  color: const Color(
+                                                    0xFF475569,
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
+                                            Padding(
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                    vertical: 12.0,
+                                                    horizontal: 16.0,
+                                                  ),
+                                              child: Text(
+                                                tx['bookingId']!,
+                                                style: GoogleFonts.inter(
+                                                  fontSize: 13,
+                                                  color: const Color(
+                                                    0xFF475569,
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
+                                            Padding(
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                    vertical: 12.0,
+                                                    horizontal: 16.0,
+                                                  ),
+                                              child: Text(
+                                                tx['paymentMode']!,
+                                                style: GoogleFonts.inter(
+                                                  fontSize: 13,
+                                                  fontWeight: FontWeight.w500,
+                                                  color: const Color(
+                                                    0xFF475569,
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
+                                            Padding(
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                    vertical: 12.0,
+                                                    horizontal: 16.0,
+                                                  ),
+                                              child: Align(
+                                                alignment: Alignment.centerLeft,
+                                                child: Builder(
+                                                  builder: (context) {
+                                                    final st = tx['status']!;
+                                                    final stColor =
+                                                        st.toLowerCase() ==
+                                                                'refund'
+                                                            ? const Color(
+                                                              0xFFF59E0B,
+                                                            ) // Orange
+                                                            : st.toLowerCase() ==
+                                                                'unpaid'
+                                                            ? const Color(
+                                                              0xFFEF4444,
+                                                            ) // Red
+                                                            : const Color(
+                                                              0xFF10B981,
+                                                            ); // Green
+
+                                                    return Container(
+                                                      padding:
+                                                          const EdgeInsets.symmetric(
+                                                            horizontal: 12,
+                                                            vertical: 4,
+                                                          ),
+                                                      decoration: BoxDecoration(
+                                                        color: stColor
+                                                            .withValues(
+                                                              alpha: 0.1,
+                                                            ),
+                                                        borderRadius:
+                                                            BorderRadius.circular(
+                                                              20,
+                                                            ),
+                                                      ),
+                                                      child: Row(
+                                                        mainAxisSize:
+                                                            MainAxisSize.min,
+                                                        children: [
+                                                          Container(
+                                                            width: 6,
+                                                            height: 6,
+                                                            decoration:
+                                                                BoxDecoration(
+                                                                  color:
+                                                                      stColor,
+                                                                  shape:
+                                                                      BoxShape
+                                                                          .circle,
+                                                                ),
+                                                          ),
+                                                          const SizedBox(
+                                                            width: 6,
+                                                          ),
+                                                          Text(
+                                                            st,
+                                                            style:
+                                                                GoogleFonts.inter(
+                                                                  color:
+                                                                      stColor,
+                                                                  fontWeight:
+                                                                      FontWeight
+                                                                          .w600,
+                                                                  fontSize: 12,
+                                                                ),
+                                                          ),
+                                                        ],
+                                                      ),
+                                                    );
+                                                  },
+                                                ),
+                                              ),
+                                            ),
+                                            Padding(
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                    vertical: 12.0,
+                                                    horizontal: 16.0,
+                                                  ),
+                                              child: Text(
+                                                tx['date']!,
+                                                style: GoogleFonts.inter(
+                                                  fontSize: 13,
+                                                  color: const Color(
+                                                    0xFF475569,
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
+                                            Padding(
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                    vertical: 12.0,
+                                                    horizontal: 16.0,
+                                                  ),
+                                              child: Text(
+                                                tx['time']!,
+                                                style: GoogleFonts.inter(
+                                                  fontSize: 13,
+                                                  color: const Color(
+                                                    0xFF475569,
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
+                                            if (_session.hasPermission(
+                                              Modules.payments,
+                                              'payment_status',
+                                            ))
+                                              Padding(
                                                 padding:
                                                     const EdgeInsets.symmetric(
-                                                      horizontal: 8,
-                                                      vertical: 8,
+                                                      vertical: 12.0,
+                                                      horizontal: 8.0,
                                                     ),
-                                                shape: RoundedRectangleBorder(
-                                                  borderRadius:
-                                                      BorderRadius.circular(6),
+                                                child: ElevatedButton(
+                                                  onPressed:
+                                                      () =>
+                                                          _showChangeStatusDialog(
+                                                            tx,
+                                                          ),
+                                                  style: ElevatedButton.styleFrom(
+                                                    backgroundColor:
+                                                        const Color.fromARGB(
+                                                          255,
+                                                          18,
+                                                          74,
+                                                          163,
+                                                        ),
+                                                    foregroundColor:
+                                                        Colors.white,
+                                                    elevation: 0,
+                                                    side: BorderSide.none,
+                                                    padding:
+                                                        const EdgeInsets.symmetric(
+                                                          horizontal: 8,
+                                                          vertical: 8,
+                                                        ),
+                                                    shape: RoundedRectangleBorder(
+                                                      borderRadius:
+                                                          BorderRadius.circular(
+                                                            6,
+                                                          ),
+                                                    ),
+                                                  ),
+                                                  child: Text(
+                                                    "Update Status",
+                                                    style: GoogleFonts.inter(
+                                                      fontSize: 12,
+                                                      fontWeight:
+                                                          FontWeight.w600,
+                                                    ),
+                                                    maxLines: 1,
+                                                    softWrap: false,
+                                                  ),
                                                 ),
                                               ),
-                                              child: Text(
-                                                "Update Status",
-                                                style: GoogleFonts.inter(
-                                                  fontSize: 12,
-                                                  fontWeight: FontWeight.w600,
-                                                ),
-                                                maxLines: 1,
-                                                softWrap: false,
-                                              ),
-                                            ),
-                                          ),
-                                      ],
-                                    );
-                                  }),
-                                ],
+                                          ],
+                                        );
+                                      }),
+                                    ],
+                                  ),
+                                ),
                               ),
-                            ),
-                          ),
-                        );
-                      },
-                    ),
+                            );
+                          },
+                        ),
                         // Pagination Footer Stub
                         Padding(
                           padding: const EdgeInsets.symmetric(

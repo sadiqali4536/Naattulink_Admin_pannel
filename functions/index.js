@@ -1,4 +1,4 @@
-const { onCall } = require("firebase-functions/v2/https");
+const { onCall, HttpsError } = require("firebase-functions/v2/https");
 const { onDocumentCreated } = require("firebase-functions/v2/firestore");
 const ImageKit = require("imagekit");
 const admin = require("firebase-admin");
@@ -166,3 +166,4 @@ exports.processNotification = onDocumentCreated("notifications/{notificationId}"
     });
   }
 });
+
