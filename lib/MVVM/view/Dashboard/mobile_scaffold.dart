@@ -632,7 +632,7 @@ class _MobileScaffoldState extends State<MobileScaffold> {
           ),
           TopBarBadgeIcon(
             icon: Icons.notifications_none_rounded,
-            count: 5,
+            count: 0,
             onTap: () => setState(() => selectedTile = "Notifications"),
           ),
           const SizedBox(width: 8),

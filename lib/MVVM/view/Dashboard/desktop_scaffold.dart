@@ -1222,12 +1222,10 @@ class _DesktopScaffoldState extends State<DesktopScaffold> {
                                   SidebarTile(
                                     title: "Product Ads",
                                     icon: Icons.campaign_rounded,
-                                    isSelected:
-                                        selectedTile == "Product Ads",
+                                    isSelected: selectedTile == "Product Ads",
                                     onTap:
                                         () => setState(
-                                          () =>
-                                              selectedTile = "Product Ads",
+                                          () => selectedTile = "Product Ads",
                                         ),
                                   ),
                                 if (_can(Modules.storeOrders, Perms.view))
@@ -1505,7 +1503,7 @@ class _DesktopScaffoldState extends State<DesktopScaffold> {
           // Notifications Badge Icon
           TopBarBadgeIcon(
             icon: Icons.notifications_none_rounded,
-            count: 5,
+            count: 0,
             onTap: () => setState(() => selectedTile = "Notifications"),
           ),
           const SizedBox(width: 20),

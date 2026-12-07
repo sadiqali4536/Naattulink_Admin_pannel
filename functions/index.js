@@ -167,3 +167,78 @@ exports.processNotification = onDocumentCreated("notifications/{notificationId}"
   }
 });
 
+const axios = require("axios");
+const translationMemoryCache = new Map();
+
+async function performTranslate(text, targetLang, sourceLang = "en") {
+  if (!text || typeof text !== "string" || !text.trim()) return "";
+  const trimmed = text.trim();
+  const cacheKey = `${sourceLang}_${targetLang}_${trimmed}`;
+
+  if (translationMemoryCache.has(cacheKey)) {
+    return translationMemoryCache.get(cacheKey);
+  }
+  if (sourceLang.toLowerCase() === targetLang.toLowerCase()) {
+    return trimmed;
+  }
+
+  const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${encodeURIComponent(sourceLang)}&tl=${encodeURIComponent(targetLang)}&dt=t&q=${encodeURIComponent(trimmed)}`;
+  const response = await axios.get(url, { timeout: 10000 });
+  if (response.data && Array.isArray(response.data[0])) {
+    const translatedParts = response.data[0]
+      .map((item) => (item && item[0] ? item[0] : ""))
+      .join("");
+    const finalResult = translatedParts || trimmed;
+    translationMemoryCache.set(cacheKey, finalResult);
+    return finalResult;
+  }
+  return trimmed;
+}
+
+exports.translateContent = onCall(async (request) => {
+  // Ensure authenticated user
+  if (!request.auth) {
+    throw new HttpsError("unauthenticated", "Authentication required to translate content.");
+  }
+
+  const { fields, targetLanguages = ["en", "ml", "hi"], sourceLanguage = "en" } = request.data || {};
+  if (!fields || typeof fields !== "object") {
+    throw new HttpsError("invalid-argument", "fields map is required.");
+  }
+
+  const results = {};
+  for (const lang of targetLanguages) {
+    results[lang] = {};
+  }
+
+  const promises = [];
+  for (const [key, value] of Object.entries(fields)) {
+    if (typeof value !== "string") continue;
+    for (const targetLang of targetLanguages) {
+      if (targetLang.toLowerCase() === sourceLanguage.toLowerCase()) {
+        results[targetLang][key] = value;
+      } else {
+        promises.push(
+          performTranslate(value, targetLang, sourceLanguage)
+            .then((tr) => {
+              results[targetLang][key] = tr;
+            })
+            .catch((err) => {
+              console.error(`Translate error for ${key} -> ${targetLang}:`, err);
+              results[targetLang][key] = value;
+            })
+        );
+      }
+    }
+  }
+
+  await Promise.all(promises);
+
+  return {
+    success: true,
+    translations: results,
+    status: "completed",
+  };
+});
+
+

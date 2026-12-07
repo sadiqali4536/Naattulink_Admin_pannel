@@ -27,7 +27,11 @@ class Worker {
         work: map['category'] ?? '',
         phone: map['phone'] ?? '',
         email: map['email'] ?? '',
-        address: map['address'] ?? '',
+        address:
+            ((map['location'] ?? map['address'])?.toString().trim().isNotEmpty ==
+                    true)
+                ? (map['location'] ?? map['address']).toString().trim()
+                : 'Location not available',
       );
 }
 

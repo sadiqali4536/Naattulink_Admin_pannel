@@ -16,6 +16,8 @@ import 'product_shipping_section.dart';
 import 'product_specification_builder.dart';
 import 'product_image_picker.dart';
 import 'product_variant_builder.dart';
+import 'translation_preview_dialog.dart';
+import 'package:swiftclean_admin/services/admin_translation_service.dart';
 
 class ProductFormDialog extends StatefulWidget {
   final StoreProductModel? productToEdit;
@@ -75,6 +77,11 @@ class _ProductFormDialogState extends State<ProductFormDialog> {
   bool _hasVariants = false;
   List<String> _variantAttributes = [];
   List<dynamic> _variants = [];
+
+  // Multilingual Translations
+  Map<String, Map<String, String>> _translations = {};
+  String _translationStatus = "pending";
+  final _translationService = AdminTranslationService();
 
   @override
   void initState() {
@@ -157,6 +164,18 @@ class _ProductFormDialogState extends State<ProductFormDialog> {
               ? List<String>.from(p.variantAttributes!)
               : [];
       _variants = p.variants != null ? List<dynamic>.from(p.variants!) : [];
+
+      if (p.translations != null) {
+        final rawTr = p.translations!;
+        _translations = {};
+        for (var lang in ['en', 'ml', 'hi']) {
+          if (rawTr[lang] is Map) {
+            _translations[lang] = (rawTr[lang] as Map)
+                .map((k, v) => MapEntry(k.toString(), v?.toString() ?? ''));
+          }
+        }
+      }
+      _translationStatus = p.translationStatus;
     }
   }
 
@@ -203,6 +222,88 @@ class _ProductFormDialogState extends State<ProductFormDialog> {
       _imageProviderId =
           primaryImageMeta['providerId']?.toString() ?? _imageProviderId;
 
+      // 1. Prepare translatable fields
+      final currentFields = {
+        'name': _productName.trim(),
+        'description': _description.trim(),
+      };
+
+      // Check which translatable fields changed when editing
+      final bool isEditing = widget.productToEdit != null;
+      final bool nameChanged = !isEditing || widget.productToEdit!.productName != _productName.trim();
+      final bool descChanged = !isEditing || widget.productToEdit!.description != _description.trim();
+
+      Map<String, Map<String, String>> activeTranslations = {
+        'en': Map<String, String>.from(_translations['en'] ?? {}),
+        'ml': Map<String, String>.from(_translations['ml'] ?? {}),
+        'hi': Map<String, String>.from(_translations['hi'] ?? {}),
+      };
+
+      activeTranslations['en']!['name'] = _productName.trim();
+      activeTranslations['en']!['description'] = _description.trim();
+
+      // Only generate translations for fields that have changed or are missing
+      final Map<String, String> fieldsToTranslate = {};
+      if (nameChanged || (activeTranslations['ml']?['name']?.isEmpty ?? true) || (activeTranslations['hi']?['name']?.isEmpty ?? true)) {
+        fieldsToTranslate['name'] = _productName.trim();
+      }
+      if (descChanged || (activeTranslations['ml']?['description']?.isEmpty ?? true) || (activeTranslations['hi']?['description']?.isEmpty ?? true)) {
+        fieldsToTranslate['description'] = _description.trim();
+      }
+
+      TranslationStatus status = TranslationStatus.completed;
+
+      if (fieldsToTranslate.isNotEmpty) {
+        try {
+          final generated = await _translationService.translateFields(
+            fields: fieldsToTranslate,
+            sourceLanguage: 'en',
+            targetLanguages: ['en', 'ml', 'hi'],
+          );
+
+          for (var lang in ['ml', 'hi']) {
+            activeTranslations[lang] ??= {};
+            generated[lang]?.forEach((k, v) {
+              if (v.trim().isNotEmpty) {
+                activeTranslations[lang]![k] = v;
+              }
+            });
+          }
+          status = TranslationStatus.completed;
+        } catch (e) {
+          debugPrint("Translation error: $e");
+          status = TranslationStatus.failed;
+        }
+      }
+
+      setState(() {
+        _isLoading = false;
+      });
+
+      // Show Translation Preview Dialog for review/manual edits before final save
+      bool? confirmed = await showDialog<bool>(
+        context: context,
+        barrierDismissible: false,
+        builder: (ctx) => TranslationPreviewDialog(
+          title: isEditing ? 'Review Product Translations' : 'New Product Translations',
+          originalFields: currentFields,
+          initialTranslations: activeTranslations,
+          initialStatus: status,
+          onConfirm: (finalTranslations, finalStatus) async {
+            _translations = finalTranslations;
+            _translationStatus = finalStatus == TranslationStatus.completed ? 'completed' : 'failed';
+          },
+        ),
+      );
+
+      if (confirmed != true) {
+        return; // User cancelled the translation preview
+      }
+
+      setState(() {
+        _isLoading = true;
+      });
+
       final data = {
         'productName': _productName,
         'brand': _brand,
@@ -213,6 +314,24 @@ class _ProductFormDialogState extends State<ProductFormDialog> {
         'discountPrice': _discountPrice,
         'stockQuantity': _stockQuantity,
         'status': _status,
+
+        // Multilingual translations map stored directly in product document
+        'translations': {
+          'en': {
+            'name': _translations['en']?['name'] ?? _productName,
+            'description': _translations['en']?['description'] ?? _description,
+          },
+          'ml': {
+            'name': _translations['ml']?['name'] ?? _productName,
+            'description': _translations['ml']?['description'] ?? _description,
+          },
+          'hi': {
+            'name': _translations['hi']?['name'] ?? _productName,
+            'description': _translations['hi']?['description'] ?? _description,
+          },
+        },
+        'defaultLanguage': 'en',
+        'translationStatus': _translationStatus,
 
         'category': _category,
         'categoryName': _category,

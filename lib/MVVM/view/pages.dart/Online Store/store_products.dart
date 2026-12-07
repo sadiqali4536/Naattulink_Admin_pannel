@@ -55,6 +55,9 @@ class StoreProductModel {
   final Map<String, dynamic>? specifications;
   final List<dynamic>? variantAttributes;
   final List<dynamic>? variants;
+  final Map<String, dynamic>? translations;
+  final String defaultLanguage;
+  final String translationStatus;
 
   StoreProductModel({
     required this.id,
@@ -97,6 +100,9 @@ class StoreProductModel {
     this.specifications,
     this.variantAttributes,
     this.variants,
+    this.translations,
+    this.defaultLanguage = 'en',
+    this.translationStatus = 'completed',
   });
 
   factory StoreProductModel.fromFirestore(DocumentSnapshot doc) {
@@ -149,6 +155,9 @@ class StoreProductModel {
       specifications: data['specifications'] as Map<String, dynamic>?,
       variantAttributes: data['variantAttributes'] as List<dynamic>?,
       variants: data['variants'] as List<dynamic>?,
+      translations: data['translations'] as Map<String, dynamic>?,
+      defaultLanguage: data['defaultLanguage'] ?? 'en',
+      translationStatus: data['translationStatus'] ?? 'completed',
     );
   }
 

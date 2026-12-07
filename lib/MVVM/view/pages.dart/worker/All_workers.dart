@@ -22,6 +22,7 @@ class WorkerModel {
   final String joinedOn;
   final String avatarUrl;
   final String address;
+  final String gender;
   final DateTime? createdAt;
 
   WorkerModel({
@@ -39,6 +40,7 @@ class WorkerModel {
     required this.joinedOn,
     required this.avatarUrl,
     required this.address,
+    this.gender = 'Not specified',
     this.createdAt,
   });
 }
@@ -784,6 +786,15 @@ class _AllWorkersPageState extends State<AllWorkersPage> {
                                   Icons.location_on_outlined,
                                   "Location",
                                   worker.address,
+                                ),
+                                const Padding(
+                                  padding: EdgeInsets.symmetric(vertical: 8.0),
+                                  child: Divider(color: Color(0xFFE2E8F0)),
+                                ),
+                                _buildDetailRow(
+                                  Icons.person_outline_rounded,
+                                  "Gender",
+                                  worker.gender,
                                 ),
                                 const Padding(
                                   padding: EdgeInsets.symmetric(vertical: 8.0),
@@ -2303,7 +2314,18 @@ class _AllWorkersPageState extends State<AllWorkersPage> {
       joinedOn: data['joinedOn'] ?? 'May 18, 2024',
       avatarUrl:
           data['avatarUrl'] ?? 'https://randomuser.me/api/portraits/men/1.jpg',
-      address: data['address'] ?? 'Chennai, India',
+      address:
+          ((data['location'] ?? data['address'])
+                      ?.toString()
+                      .trim()
+                      .isNotEmpty ==
+                  true)
+              ? (data['location'] ?? data['address']).toString().trim()
+              : 'Location not available',
+      gender:
+          (data['gender']?.toString().trim().isNotEmpty == true)
+              ? data['gender'].toString().trim()
+              : 'Not specified',
       createdAt: createdAt,
     );
   }

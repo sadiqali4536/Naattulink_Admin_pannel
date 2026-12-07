@@ -12,6 +12,10 @@ import 'package:swiftclean_admin/MVVM/utils/printer_helper.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:http/http.dart' as http;
 import 'dart:convert';
+import 'package:swiftclean_admin/services/admin_translation_service.dart';
+import 'package:swiftclean_admin/services/admin_notification_service.dart';
+import 'package:swiftclean_admin/core/config/api_config.dart';
+import 'package:swiftclean_admin/MVVM/view/seller/widgets/product/translation_preview_dialog.dart';
 
 class ServiceModel {
   final String id;
@@ -27,6 +31,10 @@ class ServiceModel {
   final String imageUrl;
   final String? imageFileId;
   final String? imageProviderId;
+  final String description;
+  final Map<String, dynamic>? translations;
+  final String defaultLanguage;
+  final String translationStatus;
 
   ServiceModel({
     required this.id,
@@ -42,6 +50,10 @@ class ServiceModel {
     required this.imageUrl,
     this.imageFileId,
     this.imageProviderId,
+    this.description = '',
+    this.translations,
+    this.defaultLanguage = 'en',
+    this.translationStatus = 'completed',
   });
 
   factory ServiceModel.fromMap(Map<String, dynamic> map, String docId) {
@@ -60,6 +72,10 @@ class ServiceModel {
       imageUrl: map['image'] ?? map['imageUrl'] ?? '',
       imageFileId: map['imageFileId'],
       imageProviderId: map['imageProviderId'],
+      description: map['description'] ?? '',
+      translations: map['translations'] as Map<String, dynamic>?,
+      defaultLanguage: map['defaultLanguage'] ?? 'en',
+      translationStatus: map['translationStatus'] ?? 'completed',
     );
   }
 }
@@ -80,6 +96,8 @@ class _ServicesState extends State<Services> {
   String _searchQuery = "";
   String _selectedCategory = "All Categories";
   String _selectedStatus = "All Status";
+  int _currentPage = 1;
+  int _itemsPerPage = 10;
   bool _isLoading = false;
   final Set<String> _updatingStatusIds = {};
 
@@ -149,6 +167,7 @@ class _ServicesState extends State<Services> {
     }
     String? tempCategory;
     final TextEditingController nameController = TextEditingController();
+    final TextEditingController descriptionController = TextEditingController();
     final TextEditingController originalPriceController =
         TextEditingController();
     final TextEditingController discountController = TextEditingController();
@@ -212,6 +231,42 @@ class _ServicesState extends State<Services> {
                             decoration: InputDecoration(
                               isDense: true,
                               hintText: "Enter service name",
+                              hintStyle: GoogleFonts.inter(
+                                color: const Color(0xFF94A3B8),
+                                fontSize: 14,
+                              ),
+                              enabledBorder: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(10),
+                                borderSide: const BorderSide(
+                                  color: Color(0xFF604987),
+                                  width: 0.8,
+                                ),
+                              ),
+                              focusedBorder: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(10),
+                                borderSide: const BorderSide(
+                                  color: Color(0xFF604987),
+                                  width: 1.5,
+                                ),
+                              ),
+                            ),
+                            style: GoogleFonts.inter(fontSize: 14),
+                          ),
+                          const SizedBox(height: 16),
+                          Text(
+                            "Service Description",
+                            style: GoogleFonts.inter(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                              color: const Color(0xFF475569),
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          TextFormField(
+                            controller: descriptionController,
+                            maxLines: 3,
+                            decoration: InputDecoration(
+                              hintText: "Enter service description",
                               hintStyle: GoogleFonts.inter(
                                 color: const Color(0xFF94A3B8),
                                 fontSize: 14,
@@ -624,7 +679,8 @@ class _ServicesState extends State<Services> {
                                                 result.imageUrl;
                                             final String uploadedImageFileId =
                                                 result.imageFileId;
-                                            final String uploadedImageProviderId =
+                                            final String
+                                            uploadedImageProviderId =
                                                 result.providerId;
 
                                             final double original =
@@ -641,6 +697,129 @@ class _ServicesState extends State<Services> {
                                                 original -
                                                 (original * discount / 100.0);
 
+                                            // Multilingual automatic translation
+                                            final currentFields = {
+                                              'name':
+                                                  nameController.text.trim(),
+                                              'description':
+                                                  descriptionController.text
+                                                      .trim(),
+                                            };
+
+                                            final translationService =
+                                                AdminTranslationService();
+                                            Map<String, Map<String, String>>
+                                            initialTranslations = {
+                                              'en': {
+                                                'name':
+                                                    nameController.text.trim(),
+                                                'description':
+                                                    descriptionController.text
+                                                        .trim(),
+                                              },
+                                              'ml': {
+                                                'name':
+                                                    nameController.text.trim(),
+                                                'description':
+                                                    descriptionController.text
+                                                        .trim(),
+                                              },
+                                              'hi': {
+                                                'name':
+                                                    nameController.text.trim(),
+                                                'description':
+                                                    descriptionController.text
+                                                        .trim(),
+                                              },
+                                            };
+                                            TranslationStatus trStatus =
+                                                TranslationStatus.completed;
+
+                                            try {
+                                              final trResult =
+                                                  await translationService
+                                                      .translateFields(
+                                                        fields: currentFields,
+                                                        sourceLanguage: 'en',
+                                                        targetLanguages: [
+                                                          'en',
+                                                          'ml',
+                                                          'hi',
+                                                        ],
+                                                      );
+                                              for (var lang in [
+                                                'en',
+                                                'ml',
+                                                'hi',
+                                              ]) {
+                                                if (trResult.containsKey(
+                                                  lang,
+                                                )) {
+                                                  initialTranslations[lang] =
+                                                      trResult[lang]!;
+                                                }
+                                              }
+                                            } catch (e) {
+                                              debugPrint(
+                                                'Service translation failed: $e',
+                                              );
+                                              trStatus =
+                                                  TranslationStatus.failed;
+                                            }
+
+                                            setDialogState(() {
+                                              isUploading = false;
+                                            });
+
+                                            Map<String, Map<String, String>>
+                                            finalTranslations =
+                                                initialTranslations;
+                                            String finalStatusStr =
+                                                trStatus ==
+                                                        TranslationStatus
+                                                            .completed
+                                                    ? 'completed'
+                                                    : 'failed';
+
+                                            final bool?
+                                            confirmed = await showDialog<bool>(
+                                              context: context,
+                                              barrierDismissible: false,
+                                              builder:
+                                                  (
+                                                    ctx,
+                                                  ) => TranslationPreviewDialog(
+                                                    title:
+                                                        'New Service Translations',
+                                                    originalFields:
+                                                        currentFields,
+                                                    initialTranslations:
+                                                        initialTranslations,
+                                                    initialStatus: trStatus,
+                                                    onConfirm: (
+                                                      reviewedTranslations,
+                                                      reviewedStatus,
+                                                    ) async {
+                                                      finalTranslations =
+                                                          reviewedTranslations;
+                                                      finalStatusStr =
+                                                          reviewedStatus ==
+                                                                  TranslationStatus
+                                                                      .completed
+                                                              ? 'completed'
+                                                              : 'failed';
+                                                    },
+                                                  ),
+                                            );
+
+                                            if (confirmed != true) {
+                                              return;
+                                            }
+
+                                            setDialogState(() {
+                                              isUploading = true;
+                                            });
+
                                             final docRef =
                                                 FirebaseFirestore.instance
                                                     .collection('services')
@@ -648,6 +827,40 @@ class _ServicesState extends State<Services> {
                                             await docRef.set({
                                               'service_name':
                                                   nameController.text,
+                                              'description':
+                                                  descriptionController.text,
+                                              'translations': {
+                                                'en': {
+                                                  'name':
+                                                      finalTranslations['en']?['name'] ??
+                                                      nameController.text,
+                                                  'description':
+                                                      finalTranslations['en']?['description'] ??
+                                                      descriptionController
+                                                          .text,
+                                                },
+                                                'ml': {
+                                                  'name':
+                                                      finalTranslations['ml']?['name'] ??
+                                                      nameController.text,
+                                                  'description':
+                                                      finalTranslations['ml']?['description'] ??
+                                                      descriptionController
+                                                          .text,
+                                                },
+                                                'hi': {
+                                                  'name':
+                                                      finalTranslations['hi']?['name'] ??
+                                                      nameController.text,
+                                                  'description':
+                                                      finalTranslations['hi']?['description'] ??
+                                                      descriptionController
+                                                          .text,
+                                                },
+                                              },
+                                              'defaultLanguage': 'en',
+                                              'translationStatus':
+                                                  finalStatusStr,
                                               'category': tempCategory,
                                               'discount': discount
                                                   .toStringAsFixed(0),
@@ -667,45 +880,23 @@ class _ServicesState extends State<Services> {
                                             });
 
                                             // Trigger Automatic Push Notification
-                                            try {
-                                              final notificationData = {
-                                                'title': 'New Service Available',
-                                                'message': '${nameController.text} is now available. Check it out!',
-                                                'audience': 'all_users',
-                                                'notification_channel': 'push',
-                                                'status': 'pending',
-                                                'created_at': FieldValue.serverTimestamp(),
-                                                'image_url': uploadedImageUrl,
-                                                'deep_link': '/service/${docRef.id}',
-                                                'priority': 'High',
-                                              };
-
-                                              final notifRef = await FirebaseFirestore.instance
-                                                  .collection('notifications')
-                                                  .add(notificationData);
-
-                                              final user = FirebaseAuth.instance.currentUser;
-                                              final idToken = await user?.getIdToken();
-
-                                              if (idToken != null) {
-                                                final apiUrl = 'http://localhost:3000/api/send-notification'; // Adjust for production
-                                                final response = await http.post(
-                                                  Uri.parse(apiUrl),
-                                                  headers: {
-                                                    'Content-Type': 'application/json',
-                                                    'Authorization': 'Bearer $idToken',
-                                                  },
-                                                  body: jsonEncode({'notificationId': notifRef.id}),
+                                            await AdminNotificationService()
+                                                .sendNotification(
+                                                  title:
+                                                      'New Service Available',
+                                                  message:
+                                                      '${nameController.text} is now available. Check it out!',
+                                                  audience: 'all_users',
+                                                  imageUrl: uploadedImageUrl,
+                                                  deepLink:
+                                                      '/service/${docRef.id}',
+                                                  sourceModule: 'Services',
+                                                  triggerEvent:
+                                                      'service_created',
+                                                  eventKey:
+                                                      'service_created_${docRef.id}',
+                                                  priority: 'High',
                                                 );
-                                                
-                                                if (response.statusCode != 200) {
-                                                  debugPrint('Backend Push Error: ${response.body}');
-                                                }
-                                              }
-                                            } catch (pushError) {
-                                              debugPrint('Push notification failed: $pushError');
-                                              // Do not fail the overall service creation
-                                            }
 
                                             if (context.mounted) {
                                               Navigator.pop(context);
@@ -797,6 +988,9 @@ class _ServicesState extends State<Services> {
     final TextEditingController nameController = TextEditingController(
       text: service.name,
     );
+    final TextEditingController descriptionController = TextEditingController(
+      text: service.description,
+    );
     final TextEditingController originalPriceController = TextEditingController(
       text: service.originalPrice.toStringAsFixed(0),
     );
@@ -863,6 +1057,42 @@ class _ServicesState extends State<Services> {
                             decoration: InputDecoration(
                               isDense: true,
                               hintText: "Enter service name",
+                              hintStyle: GoogleFonts.inter(
+                                color: const Color(0xFF94A3B8),
+                                fontSize: 14,
+                              ),
+                              enabledBorder: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(10),
+                                borderSide: const BorderSide(
+                                  color: Color(0xFF604987),
+                                  width: 0.8,
+                                ),
+                              ),
+                              focusedBorder: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(10),
+                                borderSide: const BorderSide(
+                                  color: Color(0xFF604987),
+                                  width: 1.5,
+                                ),
+                              ),
+                            ),
+                            style: GoogleFonts.inter(fontSize: 14),
+                          ),
+                          const SizedBox(height: 16),
+                          Text(
+                            "Service Description",
+                            style: GoogleFonts.inter(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                              color: const Color(0xFF475569),
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          TextFormField(
+                            controller: descriptionController,
+                            maxLines: 3,
+                            decoration: InputDecoration(
+                              hintText: "Enter service description",
                               hintStyle: GoogleFonts.inter(
                                 color: const Color(0xFF94A3B8),
                                 fontSize: 14,
@@ -1325,6 +1555,171 @@ class _ServicesState extends State<Services> {
                                                 original -
                                                 (original * discount / 100.0);
 
+                                            // Check which translatable fields changed
+                                            final bool nameChanged =
+                                                service.name !=
+                                                nameController.text.trim();
+                                            final bool descChanged =
+                                                service.description !=
+                                                descriptionController.text
+                                                    .trim();
+
+                                            Map<String, Map<String, String>>
+                                            activeTranslations = {};
+                                            if (service.translations != null) {
+                                              for (var lang in [
+                                                'en',
+                                                'ml',
+                                                'hi',
+                                              ]) {
+                                                if (service.translations![lang]
+                                                    is Map) {
+                                                  activeTranslations[lang] =
+                                                      (service.translations![lang]
+                                                              as Map)
+                                                          .map(
+                                                            (k, v) => MapEntry(
+                                                              k.toString(),
+                                                              v?.toString() ??
+                                                                  '',
+                                                            ),
+                                                          );
+                                                }
+                                              }
+                                            }
+                                            activeTranslations['en'] ??= {};
+                                            activeTranslations['ml'] ??= {};
+                                            activeTranslations['hi'] ??= {};
+
+                                            activeTranslations['en']!['name'] =
+                                                nameController.text.trim();
+                                            activeTranslations['en']!['description'] =
+                                                descriptionController.text
+                                                    .trim();
+
+                                            final Map<String, String>
+                                            fieldsToTranslate = {};
+                                            if (nameChanged ||
+                                                (activeTranslations['ml']?['name']
+                                                        ?.isEmpty ??
+                                                    true) ||
+                                                (activeTranslations['hi']?['name']
+                                                        ?.isEmpty ??
+                                                    true)) {
+                                              fieldsToTranslate['name'] =
+                                                  nameController.text.trim();
+                                            }
+                                            if (descChanged ||
+                                                (activeTranslations['ml']?['description']
+                                                        ?.isEmpty ??
+                                                    true) ||
+                                                (activeTranslations['hi']?['description']
+                                                        ?.isEmpty ??
+                                                    true)) {
+                                              fieldsToTranslate['description'] =
+                                                  descriptionController.text
+                                                      .trim();
+                                            }
+
+                                            TranslationStatus trStatus =
+                                                TranslationStatus.completed;
+
+                                            if (fieldsToTranslate.isNotEmpty) {
+                                              try {
+                                                final translationService =
+                                                    AdminTranslationService();
+                                                final generated =
+                                                    await translationService
+                                                        .translateFields(
+                                                          fields:
+                                                              fieldsToTranslate,
+                                                          sourceLanguage: 'en',
+                                                          targetLanguages: [
+                                                            'en',
+                                                            'ml',
+                                                            'hi',
+                                                          ],
+                                                        );
+                                                for (var lang in ['ml', 'hi']) {
+                                                  generated[lang]?.forEach((
+                                                    k,
+                                                    v,
+                                                  ) {
+                                                    if (v.trim().isNotEmpty) {
+                                                      activeTranslations[lang]![k] =
+                                                          v;
+                                                    }
+                                                  });
+                                                }
+                                              } catch (e) {
+                                                debugPrint(
+                                                  "Edit service translation error: $e",
+                                                );
+                                                trStatus =
+                                                    TranslationStatus.failed;
+                                              }
+                                            }
+
+                                            setDialogState(() {
+                                              isUploading = false;
+                                            });
+
+                                            Map<String, Map<String, String>>
+                                            finalTranslations =
+                                                activeTranslations;
+                                            String finalStatusStr =
+                                                trStatus ==
+                                                        TranslationStatus
+                                                            .completed
+                                                    ? 'completed'
+                                                    : 'failed';
+
+                                            final bool?
+                                            confirmed = await showDialog<bool>(
+                                              context: context,
+                                              barrierDismissible: false,
+                                              builder:
+                                                  (
+                                                    ctx,
+                                                  ) => TranslationPreviewDialog(
+                                                    title:
+                                                        'Edit Service Translations',
+                                                    originalFields: {
+                                                      'name':
+                                                          nameController.text
+                                                              .trim(),
+                                                      'description':
+                                                          descriptionController
+                                                              .text
+                                                              .trim(),
+                                                    },
+                                                    initialTranslations:
+                                                        activeTranslations,
+                                                    initialStatus: trStatus,
+                                                    onConfirm: (
+                                                      reviewedTranslations,
+                                                      reviewedStatus,
+                                                    ) async {
+                                                      finalTranslations =
+                                                          reviewedTranslations;
+                                                      finalStatusStr =
+                                                          reviewedStatus ==
+                                                                  TranslationStatus
+                                                                      .completed
+                                                              ? 'completed'
+                                                              : 'failed';
+                                                    },
+                                                  ),
+                                            );
+
+                                            if (confirmed != true) {
+                                              return;
+                                            }
+
+                                            setDialogState(() {
+                                              isUploading = true;
+                                            });
+
                                             final docRef = FirebaseFirestore
                                                 .instance
                                                 .collection('services')
@@ -1333,6 +1728,40 @@ class _ServicesState extends State<Services> {
                                             Map<String, dynamic> updateData = {
                                               'service_name':
                                                   nameController.text,
+                                              'description':
+                                                  descriptionController.text,
+                                              'translations': {
+                                                'en': {
+                                                  'name':
+                                                      finalTranslations['en']?['name'] ??
+                                                      nameController.text,
+                                                  'description':
+                                                      finalTranslations['en']?['description'] ??
+                                                      descriptionController
+                                                          .text,
+                                                },
+                                                'ml': {
+                                                  'name':
+                                                      finalTranslations['ml']?['name'] ??
+                                                      nameController.text,
+                                                  'description':
+                                                      finalTranslations['ml']?['description'] ??
+                                                      descriptionController
+                                                          .text,
+                                                },
+                                                'hi': {
+                                                  'name':
+                                                      finalTranslations['hi']?['name'] ??
+                                                      nameController.text,
+                                                  'description':
+                                                      finalTranslations['hi']?['description'] ??
+                                                      descriptionController
+                                                          .text,
+                                                },
+                                              },
+                                              'defaultLanguage': 'en',
+                                              'translationStatus':
+                                                  finalStatusStr,
                                               'category': tempCategory,
                                               'discount': discount
                                                   .toStringAsFixed(0),
@@ -1919,6 +2348,18 @@ class _ServicesState extends State<Services> {
     double screenWidth,
     int totalServices,
   ) {
+    final int totalFiltered = services.length;
+    final int totalPages =
+        totalFiltered == 0 ? 1 : (totalFiltered / _itemsPerPage).ceil();
+    final int safeCurrentPage = _currentPage.clamp(1, totalPages);
+    final int startIndex = (safeCurrentPage - 1) * _itemsPerPage;
+    final int endIndex =
+        (startIndex + _itemsPerPage) > totalFiltered
+            ? totalFiltered
+            : (startIndex + _itemsPerPage);
+    final List<ServiceModel> pagedServices =
+        totalFiltered == 0 ? [] : services.sublist(startIndex, endIndex);
+
     return Container(
       decoration: BoxDecoration(
         color: Colors.white,
@@ -1970,8 +2411,8 @@ class _ServicesState extends State<Services> {
                   ),
                 ],
                 rows:
-                    services.asMap().entries.map((entry) {
-                      final index = entry.key;
+                    pagedServices.asMap().entries.map((entry) {
+                      final index = startIndex + entry.key;
                       final srv = entry.value;
                       return DataRow(
                         cells: [
@@ -2244,7 +2685,13 @@ class _ServicesState extends State<Services> {
           ),
           Padding(
             padding: const EdgeInsets.all(16.0),
-            child: _buildTableFooter(services.length, totalServices),
+            child: _buildTableFooter(
+              totalFiltered,
+              safeCurrentPage,
+              totalPages,
+              startIndex,
+              endIndex,
+            ),
           ),
         ],
       ),
@@ -2378,11 +2825,39 @@ class _ServicesState extends State<Services> {
     );
   }
 
-  Widget _buildTableFooter(int totalFiltered, int totalServices) {
+  Widget _buildTableFooter(
+    int totalFiltered,
+    int currentPage,
+    int totalPages,
+    int startIndex,
+    int endIndex,
+  ) {
+    final List<int> visiblePages = [];
+    if (totalPages <= 7) {
+      for (int i = 1; i <= totalPages; i++) {
+        visiblePages.add(i);
+      }
+    } else {
+      visiblePages.add(1);
+      int start = (currentPage - 1).clamp(2, totalPages - 3);
+      int end = (currentPage + 1).clamp(4, totalPages - 1);
+      if (start > 2) visiblePages.add(-1);
+      for (int i = start; i <= end; i++) {
+        visiblePages.add(i);
+      }
+      if (end < totalPages - 1) visiblePages.add(-1);
+      visiblePages.add(totalPages);
+    }
+
+    final String showingText =
+        totalFiltered == 0
+            ? "Showing 0 to 0 of 0 services"
+            : "Showing ${startIndex + 1} to $endIndex of $totalFiltered services";
+
     return Row(
       children: [
         Text(
-          "Showing 1 to $totalFiltered of $totalServices services",
+          showingText,
           style: GoogleFonts.inter(
             fontSize: 12,
             color: const Color(0xFF64748B),
@@ -2391,14 +2866,26 @@ class _ServicesState extends State<Services> {
         const Spacer(),
         Row(
           children: [
-            const IconButton(
-              icon: Icon(Icons.chevron_left_rounded, size: 18),
-              onPressed: null,
+            IconButton(
+              icon: const Icon(Icons.chevron_left_rounded, size: 18),
+              onPressed:
+                  currentPage > 1
+                      ? () => setState(() => _currentPage = currentPage - 1)
+                      : null,
             ),
-            ...[1, 2, 3, 4, 5].map((page) {
-              final bool isSelected = page == 1;
+            ...visiblePages.map((page) {
+              if (page == -1) {
+                return Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  child: Text(
+                    "...",
+                    style: GoogleFonts.inter(color: const Color(0xFF94A3B8)),
+                  ),
+                );
+              }
+              final bool isSelected = page == currentPage;
               return InkWell(
-                onTap: () {},
+                onTap: () => setState(() => _currentPage = page),
                 borderRadius: BorderRadius.circular(6),
                 child: Container(
                   width: 28,
@@ -2426,32 +2913,12 @@ class _ServicesState extends State<Services> {
                 ),
               );
             }),
-            Text(
-              "...",
-              style: GoogleFonts.inter(color: const Color(0xFF94A3B8)),
-            ),
-            InkWell(
-              onTap: () {},
-              borderRadius: BorderRadius.circular(6),
-              child: Container(
-                width: 28,
-                height: 28,
-                margin: const EdgeInsets.symmetric(horizontal: 2),
-                child: Center(
-                  child: Text(
-                    "13",
-                    style: GoogleFonts.inter(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w500,
-                      color: const Color(0xFF475569),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-            const IconButton(
-              icon: Icon(Icons.chevron_right_rounded, size: 18),
-              onPressed: null,
+            IconButton(
+              icon: const Icon(Icons.chevron_right_rounded, size: 18),
+              onPressed:
+                  currentPage < totalPages
+                      ? () => setState(() => _currentPage = currentPage + 1)
+                      : null,
             ),
           ],
         ),
@@ -2461,7 +2928,7 @@ class _ServicesState extends State<Services> {
           height: 32,
           child: DropdownButtonFormField<int>(
             isExpanded: true,
-            initialValue: 10,
+            initialValue: _itemsPerPage,
             decoration: InputDecoration(
               isDense: true,
               contentPadding: const EdgeInsets.symmetric(
@@ -2485,8 +2952,18 @@ class _ServicesState extends State<Services> {
             ),
             items: const [
               DropdownMenuItem(value: 10, child: Text("10 / page")),
+              DropdownMenuItem(value: 20, child: Text("20 / page")),
+              DropdownMenuItem(value: 25, child: Text("25 / page")),
+              DropdownMenuItem(value: 50, child: Text("50 / page")),
             ],
-            onChanged: (val) {},
+            onChanged: (val) {
+              if (val != null) {
+                setState(() {
+                  _itemsPerPage = val;
+                  _currentPage = 1;
+                });
+              }
+            },
           ),
         ),
       ],

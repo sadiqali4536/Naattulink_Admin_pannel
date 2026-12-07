@@ -6,6 +6,7 @@ import 'package:swiftclean_admin/MVVM/model/models/admin_model.dart';
 import 'dart:async';
 import 'package:swiftclean_admin/MVVM/utils/printer_helper.dart';
 import 'package:swiftclean_admin/MVVM/utils/rbac_session.dart';
+import 'package:swiftclean_admin/services/admin_notification_service.dart';
 
 class BookingModel {
   final String id;
@@ -13,9 +14,15 @@ class BookingModel {
   final String customerName;
   final String customerPhone;
   final String customerAvatarUrl;
+  final String customerAddressTitle;
   final String customerAddress;
+  final double? customerLat;
+  final double? customerLng;
   final String workerName;
   final String workerPhone;
+  final String workerLocation;
+  final double? workerLat;
+  final double? workerLng;
   final String workerAvatarUrl;
   final String serviceName;
   final String serviceDetails;
@@ -35,9 +42,15 @@ class BookingModel {
     required this.customerName,
     required this.customerPhone,
     required this.customerAvatarUrl,
+    this.customerAddressTitle = '',
     required this.customerAddress,
+    this.customerLat,
+    this.customerLng,
     required this.workerName,
     required this.workerPhone,
+    required this.workerLocation,
+    this.workerLat,
+    this.workerLng,
     required this.workerAvatarUrl,
     required this.serviceName,
     required this.serviceDetails,
@@ -56,7 +69,12 @@ class BookingModel {
     String date = (data['date'] ?? data['selectedDate'])?.toString() ?? '';
     String time = (data['Time'] ?? data['selectedTimeSlot'])?.toString() ?? '';
     String cName =
-        (data['customerName'] ?? data['userEmail'])?.toString() ?? 'Unknown';
+        (data['customerName'] ??
+                data['userName'] ??
+                data['receiverName'] ??
+                data['userEmail'])
+            ?.toString() ??
+        'Unknown';
     String wImage = data['workerimage']?.toString() ?? '';
 
     double amt = 0.0;
@@ -80,10 +98,10 @@ class BookingModel {
       stat = stat[0].toUpperCase() + stat.substring(1).toLowerCase();
     }
 
-    String wStat = data['work_status']?.toString().trim() ?? 'Pending';
-    if (wStat.isNotEmpty) {
-      wStat = wStat[0].toUpperCase() + wStat.substring(1).toLowerCase();
-    }
+    final rawWorkStatus =
+        (data['work_status'] ?? data['workStatus'])?.toString().trim() ?? '';
+    String wStat = rawWorkStatus.isNotEmpty ? rawWorkStatus : 'Pending';
+    wStat = wStat[0].toUpperCase() + wStat.substring(1).toLowerCase();
 
     String cStat = data['completed_status']?.toString().trim() ?? '';
     if (cStat.isNotEmpty) {
@@ -94,15 +112,42 @@ class BookingModel {
       id: data['id']?.toString() ?? docId,
       date: date,
       customerName: cName,
-      customerPhone: data['customerPhone']?.toString() ?? 'N/A',
+      customerPhone:
+          (data['customerPhone'] ??
+                  data['userPhone'] ??
+                  data['alternatePhone'] ??
+                  data['phone'])
+              ?.toString() ??
+          'N/A',
       customerAvatarUrl:
           "https://ui-avatars.com/api/?name=${Uri.encodeComponent(cName)}",
-      customerAddress: data['customerAddress']?.toString() ?? 'N/A',
+      customerAddressTitle: data['addressTitle']?.toString().trim() ?? '',
+      customerAddress:
+          [
+            data['addressSubtitle'],
+            data['customerAddress'],
+            data['userAddress'],
+            data['address'],
+            data['location'],
+          ].firstWhere(
+            (v) => v != null && v.toString().trim().isNotEmpty,
+            orElse: () => 'Address not available',
+          ).toString().trim(),
+      customerLat: double.tryParse(data['latitude']?.toString() ?? ''),
+      customerLng: double.tryParse(data['longitude']?.toString() ?? ''),
       workerName:
           (data['workerName'] ?? data['providerName'])?.toString() ??
           'Unassigned',
       workerPhone:
           (data['workerPhone'] ?? data['providerPhone'])?.toString() ?? 'N/A',
+      workerLocation:
+          (data['workerLocation'] ??
+                  data['providerAddress'] ??
+                  data['workerAddress'])
+              ?.toString() ??
+          '',
+      workerLat: double.tryParse(data['workerLat']?.toString() ?? ''),
+      workerLng: double.tryParse(data['workerLng']?.toString() ?? ''),
       workerAvatarUrl:
           wImage.isNotEmpty
               ? wImage
@@ -147,6 +192,8 @@ class _BookingsState extends State<Bookings> {
   String _selectedStatus = "All Status";
   String _selectedPaymentStatus = "All Payment Status";
   String _selectedDate = "All Dates";
+  int _currentPage = 1;
+  int _itemsPerPage = 10;
 
   List<BookingModel> _bookings = [];
   StreamSubscription<QuerySnapshot>? _bookingsSubscription;
@@ -231,8 +278,12 @@ class _BookingsState extends State<Bookings> {
     return _bookings.where((booking) {
       // Tab selection filter
       if (_selectedTabIndex == 1 &&
-          !(booking.status == "Confirmed" &&
-              booking.workStatus == "Pending" &&
+          !((booking.status == "Confirmed" ||
+                  booking.status == "Approved" ||
+                  booking.status == "Pending") &&
+              (booking.workStatus == "Pending" ||
+                  booking.workStatus == "Assigned" ||
+                  booking.workStatus.isEmpty) &&
               booking.completedStatus != "Ongoing")) {
         return false;
       }
@@ -409,8 +460,12 @@ class _BookingsState extends State<Bookings> {
             _bookings
                 .where(
                   (b) =>
-                      b.status == "Confirmed" &&
-                      b.workStatus == "Pending" &&
+                      (b.status == "Confirmed" ||
+                          b.status == "Approved" ||
+                          b.status == "Pending") &&
+                      (b.workStatus == "Pending" ||
+                          b.workStatus == "Assigned" ||
+                          b.workStatus.isEmpty) &&
                       b.completedStatus != "Ongoing",
                 )
                 .length;
@@ -599,8 +654,12 @@ class _BookingsState extends State<Bookings> {
         _bookings.where((b) {
           switch (_selectedTabIndex) {
             case 1: // Pending Bookings
-              return b.status == "Confirmed" &&
-                  b.workStatus == "Pending" &&
+              return (b.status == "Confirmed" ||
+                      b.status == "Approved" ||
+                      b.status == "Pending") &&
+                  (b.workStatus == "Pending" ||
+                      b.workStatus == "Assigned" ||
+                      b.workStatus.isEmpty) &&
                   b.completedStatus != "Ongoing";
             case 2: // On Going Works
               return b.completedStatus == "Ongoing";
@@ -941,13 +1000,29 @@ class _BookingsState extends State<Bookings> {
   }
 
   Widget _buildTableCard(List<BookingModel> bookings, double screenWidth) {
+    final int totalFiltered = bookings.length;
+    final int totalPages =
+        totalFiltered == 0 ? 1 : (totalFiltered / _itemsPerPage).ceil();
+    final int safeCurrentPage = _currentPage.clamp(1, totalPages);
+    final int startIndex = (safeCurrentPage - 1) * _itemsPerPage;
+    final int endIndex =
+        (startIndex + _itemsPerPage) > totalFiltered
+            ? totalFiltered
+            : (startIndex + _itemsPerPage);
+    final List<BookingModel> pagedBookings =
+        totalFiltered == 0 ? [] : bookings.sublist(startIndex, endIndex);
+
     final allCount = _bookings.length;
     final pendingCount =
         _bookings
             .where(
               (b) =>
-                  b.status == "Confirmed" &&
-                  b.workStatus == "Pending" &&
+                  (b.status == "Confirmed" ||
+                      b.status == "Approved" ||
+                      b.status == "Pending") &&
+                  (b.workStatus == "Pending" ||
+                      b.workStatus == "Assigned" ||
+                      b.workStatus.isEmpty) &&
                   b.completedStatus != "Ongoing",
             )
             .length;
@@ -1032,8 +1107,8 @@ class _BookingsState extends State<Bookings> {
                     ),
 
                     // Table Rows
-                    ...bookings.asMap().entries.map((entry) {
-                      final index = entry.key;
+                    ...pagedBookings.asMap().entries.map((entry) {
+                      final index = startIndex + entry.key;
                       final booking = entry.value;
                       return TableRow(
                         decoration: const BoxDecoration(
@@ -1130,6 +1205,38 @@ class _BookingsState extends State<Bookings> {
                                         ),
                                         overflow: TextOverflow.ellipsis,
                                       ),
+                                      if (booking.customerAddress.isNotEmpty &&
+                                          booking.customerAddress != 'N/A') ...[
+                                        const SizedBox(height: 2),
+                                        Tooltip(
+                                          message:
+                                              booking.customerAddressTitle.isNotEmpty
+                                                  ? "${booking.customerAddressTitle}: ${booking.customerAddress}"
+                                                  : booking.customerAddress,
+                                          child: Row(
+                                            children: [
+                                              const Icon(
+                                                Icons.location_on_outlined,
+                                                size: 11,
+                                                color: Color(0xFF64748B),
+                                              ),
+                                              const SizedBox(width: 2),
+                                              Expanded(
+                                                child: Text(
+                                                  booking.customerAddressTitle.isNotEmpty
+                                                      ? "${booking.customerAddressTitle} – ${booking.customerAddress}"
+                                                      : booking.customerAddress,
+                                                  style: GoogleFonts.inter(
+                                                    fontSize: 11,
+                                                    color: const Color(0xFF64748B),
+                                                  ),
+                                                  overflow: TextOverflow.ellipsis,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ],
                                     ],
                                   ),
                                 ),
@@ -1232,6 +1339,40 @@ class _BookingsState extends State<Bookings> {
                                                 ),
                                                 overflow: TextOverflow.ellipsis,
                                               ),
+                                              if (booking
+                                                      .workerLocation
+                                                      .isNotEmpty &&
+                                                  booking.workerLocation !=
+                                                      'N/A') ...[
+                                                const SizedBox(height: 2),
+                                                Row(
+                                                  children: [
+                                                    const Icon(
+                                                      Icons
+                                                          .location_on_outlined,
+                                                      size: 11,
+                                                      color: Color(0xFF64748B),
+                                                    ),
+                                                    const SizedBox(width: 2),
+                                                    Expanded(
+                                                      child: Text(
+                                                        booking.workerLocation,
+                                                        style:
+                                                            GoogleFonts.inter(
+                                                              fontSize: 11,
+                                                              color:
+                                                                  const Color(
+                                                                    0xFF64748B,
+                                                                  ),
+                                                            ),
+                                                        overflow:
+                                                            TextOverflow
+                                                                .ellipsis,
+                                                      ),
+                                                    ),
+                                                  ],
+                                                ),
+                                              ],
                                             ],
                                           ),
                                         ),
@@ -1403,7 +1544,13 @@ class _BookingsState extends State<Bookings> {
           // Pagination Footer
           Padding(
             padding: const EdgeInsets.all(16.0),
-            child: _buildTableFooter(bookings.length, _bookings.length),
+            child: _buildTableFooter(
+              totalFiltered,
+              safeCurrentPage,
+              totalPages,
+              startIndex,
+              endIndex,
+            ),
           ),
         ],
       ),
@@ -1659,11 +1806,39 @@ class _BookingsState extends State<Bookings> {
     );
   }
 
-  Widget _buildTableFooter(int totalFiltered, int totalBookings) {
+  Widget _buildTableFooter(
+    int totalFiltered,
+    int currentPage,
+    int totalPages,
+    int startIndex,
+    int endIndex,
+  ) {
+    final List<int> visiblePages = [];
+    if (totalPages <= 7) {
+      for (int i = 1; i <= totalPages; i++) {
+        visiblePages.add(i);
+      }
+    } else {
+      visiblePages.add(1);
+      int start = (currentPage - 1).clamp(2, totalPages - 3);
+      int end = (currentPage + 1).clamp(4, totalPages - 1);
+      if (start > 2) visiblePages.add(-1); // ellipsis
+      for (int i = start; i <= end; i++) {
+        visiblePages.add(i);
+      }
+      if (end < totalPages - 1) visiblePages.add(-1); // ellipsis
+      visiblePages.add(totalPages);
+    }
+
+    final String showingText =
+        totalFiltered == 0
+            ? "Showing 0 to 0 of 0 bookings"
+            : "Showing ${startIndex + 1} to $endIndex of $totalFiltered bookings";
+
     return Row(
       children: [
         Text(
-          "Showing 1 to $totalFiltered of $totalBookings bookings",
+          showingText,
           style: GoogleFonts.inter(
             fontSize: 12,
             color: const Color(0xFF64748B),
@@ -1672,14 +1847,26 @@ class _BookingsState extends State<Bookings> {
         const Spacer(),
         Row(
           children: [
-            const IconButton(
-              icon: Icon(Icons.chevron_left_rounded, size: 18),
-              onPressed: null,
+            IconButton(
+              icon: const Icon(Icons.chevron_left_rounded, size: 18),
+              onPressed:
+                  currentPage > 1
+                      ? () => setState(() => _currentPage = currentPage - 1)
+                      : null,
             ),
-            ...[1, 2, 3, 4, 5].map((page) {
-              final bool isSelected = page == 1;
+            ...visiblePages.map((page) {
+              if (page == -1) {
+                return Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  child: Text(
+                    "...",
+                    style: GoogleFonts.inter(color: const Color(0xFF94A3B8)),
+                  ),
+                );
+              }
+              final bool isSelected = page == currentPage;
               return InkWell(
-                onTap: () {},
+                onTap: () => setState(() => _currentPage = page),
                 borderRadius: BorderRadius.circular(6),
                 child: Container(
                   width: 28,
@@ -1707,32 +1894,12 @@ class _BookingsState extends State<Bookings> {
                 ),
               );
             }),
-            Text(
-              "...",
-              style: GoogleFonts.inter(color: const Color(0xFF94A3B8)),
-            ),
-            InkWell(
-              onTap: () {},
-              borderRadius: BorderRadius.circular(6),
-              child: Container(
-                width: 28,
-                height: 28,
-                margin: const EdgeInsets.symmetric(horizontal: 2),
-                child: Center(
-                  child: Text(
-                    "157",
-                    style: GoogleFonts.inter(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w500,
-                      color: const Color(0xFF475569),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-            const IconButton(
-              icon: Icon(Icons.chevron_right_rounded, size: 18),
-              onPressed: null,
+            IconButton(
+              icon: const Icon(Icons.chevron_right_rounded, size: 18),
+              onPressed:
+                  currentPage < totalPages
+                      ? () => setState(() => _currentPage = currentPage + 1)
+                      : null,
             ),
           ],
         ),
@@ -1742,7 +1909,7 @@ class _BookingsState extends State<Bookings> {
           height: 32,
           child: DropdownButtonFormField<int>(
             isExpanded: true,
-            initialValue: 10,
+            initialValue: _itemsPerPage,
             decoration: InputDecoration(
               isDense: true,
               contentPadding: const EdgeInsets.symmetric(
@@ -1766,8 +1933,18 @@ class _BookingsState extends State<Bookings> {
             ),
             items: const [
               DropdownMenuItem(value: 10, child: Text("10 / page")),
+              DropdownMenuItem(value: 20, child: Text("20 / page")),
+              DropdownMenuItem(value: 25, child: Text("25 / page")),
+              DropdownMenuItem(value: 50, child: Text("50 / page")),
             ],
-            onChanged: (val) {},
+            onChanged: (val) {
+              if (val != null) {
+                setState(() {
+                  _itemsPerPage = val;
+                  _currentPage = 1;
+                });
+              }
+            },
           ),
         ),
       ],
@@ -2033,14 +2210,22 @@ class _BookingsState extends State<Bookings> {
                                 ),
                                 _buildDetailRow(
                                   Icons.location_on_outlined,
-                                  "Customer Address",
-                                  booking.customerAddress,
+                                  "Customer Location",
+                                  [
+                                    if (booking.customerAddressTitle.isNotEmpty)
+                                      "${booking.customerAddressTitle} – ${booking.customerAddress}"
+                                    else
+                                      booking.customerAddress,
+                                    if (booking.customerLat != null &&
+                                        booking.customerLng != null)
+                                      "Coords: ${booking.customerLat}, ${booking.customerLng}",
+                                  ].join("\n"),
                                   onEdit:
                                       () => _showEditFieldDialog(
                                         booking,
                                         "Customer Address",
                                         booking.customerAddress,
-                                        "customerAddress",
+                                        "addressSubtitle",
                                       ),
                                 ),
                                 const Padding(
@@ -2066,6 +2251,29 @@ class _BookingsState extends State<Bookings> {
                                         "Worker Phone",
                                         booking.workerPhone,
                                         "workerPhone",
+                                      ),
+                                ),
+                                const Padding(
+                                  padding: EdgeInsets.symmetric(vertical: 8.0),
+                                  child: Divider(color: Color(0xFFE2E8F0)),
+                                ),
+                                _buildDetailRow(
+                                  Icons.location_on_outlined,
+                                  "Worker Location",
+                                  [
+                                    booking.workerLocation.isNotEmpty
+                                        ? booking.workerLocation
+                                        : "N/A",
+                                    if (booking.workerLat != null &&
+                                        booking.workerLng != null)
+                                      "Coords: ${booking.workerLat}, ${booking.workerLng}",
+                                  ].join("\n"),
+                                  onEdit:
+                                      () => _showEditFieldDialog(
+                                        booking,
+                                        "Worker Location",
+                                        booking.workerLocation,
+                                        "workerLocation",
                                       ),
                                 ),
                                 const Padding(
@@ -2553,15 +2761,35 @@ class _BookingsState extends State<Bookings> {
                                   'work_status': newWorkStatus,
                                 };
 
-                                if (selectedStatus == "Completed" ||
-                                    selectedStatus == "Ongoing") {
+                                if (selectedStatus == "Completed") {
+                                  updateData['status'] = "Completed";
+                                  updateData['booking_status'] = "Completed";
+                                } else if (selectedStatus == "Cancelled") {
+                                  updateData['status'] = "Cancelled";
+                                  updateData['booking_status'] = "Cancelled";
+                                } else if (selectedStatus == "Ongoing") {
                                   updateData['status'] = "Confirmed";
+                                  updateData['booking_status'] = "Confirmed";
                                 }
 
                                 await FirebaseFirestore.instance
                                     .collection('service_bookings')
                                     .doc(booking.id)
                                     .update(updateData);
+
+                                await AdminNotificationService()
+                                    .sendNotification(
+                                      title: 'Booking $selectedStatus',
+                                      message:
+                                          'Your booking for ${booking.serviceName} is now $selectedStatus.',
+                                      audience: 'all_users',
+                                      deepLink: '/booking/${booking.id}',
+                                      sourceModule: 'Bookings',
+                                      triggerEvent:
+                                          'booking_status_$selectedStatus',
+                                      eventKey:
+                                          'booking_${booking.id}_$selectedStatus',
+                                    );
 
                                 if (mounted) {
                                   Navigator.pop(dialogContext);

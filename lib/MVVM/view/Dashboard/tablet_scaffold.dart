@@ -619,7 +619,7 @@ class _TabletScaffoldState extends State<TabletScaffold> {
         actions: [
           TopBarBadgeIcon(
             icon: Icons.notifications_none_rounded,
-            count: 5,
+            count: 0,
             onTap: () => setState(() => selectedTile = "Notifications"),
           ),
           const SizedBox(width: 12),

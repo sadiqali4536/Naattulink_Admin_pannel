@@ -4,8 +4,9 @@
   "description": "ImageKit Vercel Serverless Function",
   "main": "api/deleteImage.js",
   "dependencies": {
-    "imagekit": "^4.1.3",
+    "axios": "^1.21.1",
     "cors": "^2.8.5",
-    "firebase-admin": "^12.0.0"
+    "firebase-admin": "^12.0.0",
+    "imagekit": "^4.1.3"
   }
 }

@@ -1,22 +1,30 @@
-import admin from 'firebase-admin';
+const admin = require('firebase-admin');
 
 // Initialize Firebase Admin with environment variables in Vercel
 if (!admin.apps.length) {
   try {
-    admin.initializeApp({
-      credential: admin.credential.cert({
+    let credential;
+    if (process.env.FIREBASE_ADMIN_KEY_BASE64) {
+      const serviceAccount = JSON.parse(
+        Buffer.from(process.env.FIREBASE_ADMIN_KEY_BASE64, 'base64').toString('utf8')
+      );
+      credential = admin.credential.cert(serviceAccount);
+    } else if (process.env.FIREBASE_PROJECT_ID && process.env.FIREBASE_CLIENT_EMAIL && process.env.FIREBASE_PRIVATE_KEY) {
+      credential = admin.credential.cert({
         projectId: process.env.FIREBASE_PROJECT_ID,
         clientEmail: process.env.FIREBASE_CLIENT_EMAIL,
-        // Replace \\n with \n to handle multiline string in env vars
-        privateKey: process.env.FIREBASE_PRIVATE_KEY?.replace(/\\n/g, '\n'),
-      }),
-    });
+        privateKey: process.env.FIREBASE_PRIVATE_KEY.replace(/\\n/g, '\n'),
+      });
+    } else {
+      credential = admin.credential.applicationDefault();
+    }
+    admin.initializeApp({ credential });
   } catch (error) {
-    console.error("Firebase admin initialization error", error);
+    console.error("Firebase admin initialization error:", error.message);
   }
 }
 
-export default async function handler(req, res) {
+module.exports = async function handler(req, res) {
   // CORS configuration (allow requests from Flutter Web)
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'OPTIONS, POST');
@@ -30,7 +38,7 @@ export default async function handler(req, res) {
     return res.status(405).json({ success: false, message: 'Method Not Allowed' });
   }
 
-  const { notificationId } = req.body;
+  const { notificationId } = req.body || {};
   if (!notificationId) {
     return res.status(400).json({ success: false, message: 'Missing notificationId' });
   }
@@ -38,7 +46,7 @@ export default async function handler(req, res) {
   // Verify Firebase ID Token
   const authHeader = req.headers.authorization;
   if (!authHeader || !authHeader.startsWith('Bearer ')) {
-    return res.status(401).json({ success: false, message: 'Unauthorized' });
+    return res.status(401).json({ success: false, message: 'Unauthorized: Missing token' });
   }
   const idToken = authHeader.split('Bearer ')[1];
 
@@ -52,12 +60,6 @@ export default async function handler(req, res) {
   const db = admin.firestore();
 
   try {
-    // Optional: Verify caller is an admin (e.g. check admin_users collection or claims)
-    // const adminDoc = await db.collection('admin_users').doc(decodedToken.uid).get();
-    // if (!adminDoc.exists || adminDoc.data().status !== 'active') {
-    //   return res.status(403).json({ success: false, message: 'Forbidden' });
-    // }
-
     const notifRef = db.collection('notifications').doc(notificationId);
     const notifDoc = await notifRef.get();
 
@@ -73,7 +75,6 @@ export default async function handler(req, res) {
     // Set to processing
     await notifRef.update({ status: 'processing' });
 
-    // Find recipients
     // Find recipients
     let collectionsToQuery = [];
     const audience = data.audience;
@@ -168,7 +169,6 @@ export default async function handler(req, res) {
       successCount += response.successCount;
       failureCount += response.failureCount;
 
-      // Log failures for debugging
       if (response.failureCount > 0) {
         response.responses.forEach((resp, idx) => {
           if (!resp.success) {
@@ -182,20 +182,24 @@ export default async function handler(req, res) {
     if (successCount === 0 && failureCount > 0) finalStatus = 'failed';
     else if (failureCount > 0) finalStatus = 'partial';
 
-    // Update notification status
+    // Update notification status and 48-hour expiry from successful send time
+    const nowMs = Date.now();
+    const expiresAt = admin.firestore.Timestamp.fromMillis(nowMs + 48 * 60 * 60 * 1000);
     await notifRef.update({
       status: finalStatus,
       totalRecipients: tokens.length,
       successCount,
       failureCount,
-      sentAt: admin.firestore.FieldValue.serverTimestamp()
+      sentAt: admin.firestore.FieldValue.serverTimestamp(),
+      sent_at: admin.firestore.FieldValue.serverTimestamp(),
+      expires_at: expiresAt,
+      cleanup_status: 'pending',
     });
 
     return res.status(200).json({ success: true, message: 'Notification sent', finalStatus });
   } catch (error) {
     console.error("Error processing notification:", error);
 
-    // Attempt to mark as failed
     try {
       await db.collection('notifications').doc(notificationId).update({
         status: 'failed',
@@ -205,4 +209,4 @@ export default async function handler(req, res) {
 
     return res.status(500).json({ success: false, message: 'Internal Server Error', error: error.message });
   }
-}
+};

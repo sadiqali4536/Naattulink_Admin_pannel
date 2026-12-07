@@ -10,6 +10,7 @@ class Worker {
   final String phone;
   final String email;
   final String address;
+  final String gender;
 
   Worker({
     required this.id,
@@ -18,6 +19,7 @@ class Worker {
     required this.phone,
     required this.email,
     required this.address,
+    this.gender = 'Not specified',
   });
 
   factory Worker.fromFirestore(DocumentSnapshot doc) {
@@ -28,7 +30,18 @@ class Worker {
       work: data['category'] ?? '',
       phone: data['phone'] ?? '',
       email: data['email'] ?? '',
-      address: data['address'] ?? '',
+      address:
+          ((data['location'] ?? data['address'])
+                      ?.toString()
+                      .trim()
+                      .isNotEmpty ==
+                  true)
+              ? (data['location'] ?? data['address']).toString().trim()
+              : 'Location not available',
+      gender:
+          (data['gender']?.toString().trim().isNotEmpty == true)
+              ? data['gender'].toString().trim()
+              : 'Not specified',
     );
   }
 }
@@ -58,8 +71,17 @@ class _VerificationWorkerState extends State<VerificationWorker> {
                 isExpanded: true,
                 value: tempSelection,
                 hint: const Text("Select Work Type"),
-                items: allWorkers.map((e) => e.work).toSet().map((work) => DropdownMenuItem(value: work, child: Text(work))).toList(),
-                onChanged: (value) => setDialogState(() => tempSelection = value),
+                items:
+                    allWorkers
+                        .map((e) => e.work)
+                        .toSet()
+                        .map(
+                          (work) =>
+                              DropdownMenuItem(value: work, child: Text(work)),
+                        )
+                        .toList(),
+                onChanged:
+                    (value) => setDialogState(() => tempSelection = value),
               );
             },
           ),
@@ -70,7 +92,10 @@ class _VerificationWorkerState extends State<VerificationWorker> {
             ),
             TextButton(
               onPressed: () => Navigator.pop(context, tempSelection),
-              child: const Text("Apply", style: TextStyle(color: AppColors.black)),
+              child: const Text(
+                "Apply",
+                style: TextStyle(color: AppColors.black),
+              ),
             ),
           ],
         );
@@ -88,14 +113,17 @@ class _VerificationWorkerState extends State<VerificationWorker> {
       width: 100,
       height: 40,
       onPressed: onPressed,
-      child: Text(label, style: const TextStyle(color: Colors.white, fontSize: 15)),
+      child: Text(
+        label,
+        style: const TextStyle(color: Colors.white, fontSize: 15),
+      ),
     );
   }
 
   void _verifyWorker(String workerId, bool isAccepted) async {
-    await FirebaseFirestore.instance.collection("workers").doc(workerId).update({
-      "isVerified": isAccepted ? 1 : -1,
-    });
+    await FirebaseFirestore.instance.collection("workers").doc(workerId).update(
+      {"isVerified": isAccepted ? 1 : -1},
+    );
   }
 
   void _showConfirmationDialog({
@@ -106,43 +134,60 @@ class _VerificationWorkerState extends State<VerificationWorker> {
   }) {
     showDialog(
       context: context,
-      builder: (_) => AlertDialog(
-        title: Text(title),
-        content: Text(content),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text("Cancel", style: TextStyle(color: Colors.grey)),
+      builder:
+          (_) => AlertDialog(
+            title: Text(title),
+            content: Text(content),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text(
+                  "Cancel",
+                  style: TextStyle(color: Colors.grey),
+                ),
+              ),
+              TextButton(
+                onPressed: () {
+                  Navigator.pop(context);
+                  onConfirm();
+                },
+                child: Text(
+                  confirmText,
+                  style: const TextStyle(color: Colors.red),
+                ),
+              ),
+            ],
           ),
-          TextButton(
-            onPressed: () {
-              Navigator.pop(context);
-              onConfirm();
-            },
-            child: Text(confirmText, style: const TextStyle(color: Colors.red)),
-          ),
-        ],
-      ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
     return StreamBuilder(
-      stream: FirebaseFirestore.instance.collection("workers").where("isVerified", isEqualTo: 0).snapshots(),
+      stream:
+          FirebaseFirestore.instance
+              .collection("workers")
+              .where("isVerified", isEqualTo: 0)
+              .snapshots(),
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
-          return const Center(child: CircularProgressIndicator(color: const Color(0xFFFFC107)));
+          return const Center(
+            child: CircularProgressIndicator(color: const Color(0xFFFFC107)),
+          );
         }
 
         if (!snapshot.hasData || snapshot.data!.docs.isEmpty) {
           return const Center(child: Text("No workers available to accept"));
         }
 
-        final allWorkers = snapshot.data!.docs.map((doc) => Worker.fromFirestore(doc)).toList();
-        final filteredWorkers = selectedWorktype == null
-            ? allWorkers
-            : allWorkers.where((w) => w.work == selectedWorktype).toList();
+        final allWorkers =
+            snapshot.data!.docs
+                .map((doc) => Worker.fromFirestore(doc))
+                .toList();
+        final filteredWorkers =
+            selectedWorktype == null
+                ? allWorkers
+                : allWorkers.where((w) => w.work == selectedWorktype).toList();
 
         return SingleChildScrollView(
           padding: const EdgeInsets.all(24),
@@ -168,60 +213,91 @@ class _VerificationWorkerState extends State<VerificationWorker> {
                             ),
                             child: TextButton.icon(
                               onPressed: () => _openFilterDialog(allWorkers),
-                              icon: Image.asset("assets/icon/funnel.png", width: 18),
-                              label: const Text("Filter", style: TextStyle(color: AppColors.black)),
+                              icon: Image.asset(
+                                "assets/icon/funnel.png",
+                                width: 18,
+                              ),
+                              label: const Text(
+                                "Filter",
+                                style: TextStyle(color: AppColors.black),
+                              ),
                             ),
                           ),
                         ),
                         if (selectedWorktype != null)
                           TextButton(
-                            onPressed: () => setState(() => selectedWorktype = null),
-                            child: const Text("Clear Filter", style: TextStyle(color: Colors.red)),
+                            onPressed:
+                                () => setState(() => selectedWorktype = null),
+                            child: const Text(
+                              "Clear Filter",
+                              style: TextStyle(color: Colors.red),
+                            ),
                           ),
                       ],
                     ),
                     const SizedBox(height: 30),
                     Column(
-                      children: filteredWorkers.map((worker) {
-                        return Container(
-                          margin: const EdgeInsets.only(bottom: 10),
-                          padding: const EdgeInsets.all(16),
-                          decoration: BoxDecoration(
-                            color: Colors.white,
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(color: Colors.grey.shade300),
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(worker.name, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-                              Text(worker.work),
-                              const SizedBox(height: 8),
-                              Row(
+                      children:
+                          filteredWorkers.map((worker) {
+                            return Container(
+                              margin: const EdgeInsets.only(bottom: 10),
+                              padding: const EdgeInsets.all(16),
+                              decoration: BoxDecoration(
+                                color: Colors.white,
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(color: Colors.grey.shade300),
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  _actionButton("Accept", AppColors.gradient1, () {
-                                    _showConfirmationDialog(
-                                      title: "Accept Worker",
-                                      content: "Are you sure you want to accept ${worker.name}?",
-                                      confirmText: "Accept",
-                                      onConfirm: () => _verifyWorker(worker.id, true),
-                                    );
-                                  }),
-                                  const SizedBox(width: 10),
-                                  _actionButton("Reject", Colors.red, () {
-                                    _showConfirmationDialog(
-                                      title: "Reject Worker",
-                                      content: "Are you sure you want to reject ${worker.name}?",
-                                      confirmText: "Reject",
-                                      onConfirm: () => _verifyWorker(worker.id, false),
-                                    );
-                                  }),
+                                  Text(
+                                    worker.name,
+                                    style: const TextStyle(
+                                      fontSize: 18,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                  Text(worker.work),
+                                  const SizedBox(height: 8),
+                                  Row(
+                                    children: [
+                                      _actionButton(
+                                        "Accept",
+                                        AppColors.gradient1,
+                                        () {
+                                          _showConfirmationDialog(
+                                            title: "Accept Worker",
+                                            content:
+                                                "Are you sure you want to accept ${worker.name}?",
+                                            confirmText: "Accept",
+                                            onConfirm:
+                                                () => _verifyWorker(
+                                                  worker.id,
+                                                  true,
+                                                ),
+                                          );
+                                        },
+                                      ),
+                                      const SizedBox(width: 10),
+                                      _actionButton("Reject", Colors.red, () {
+                                        _showConfirmationDialog(
+                                          title: "Reject Worker",
+                                          content:
+                                              "Are you sure you want to reject ${worker.name}?",
+                                          confirmText: "Reject",
+                                          onConfirm:
+                                              () => _verifyWorker(
+                                                worker.id,
+                                                false,
+                                              ),
+                                        );
+                                      }),
+                                    ],
+                                  ),
                                 ],
-                              )
-                            ],
-                          ),
-                        );
-                      }).toList(),
+                              ),
+                            );
+                          }).toList(),
                     ),
                   ] else
                     _buildWorkerProfile(selectedWorker!),
@@ -265,14 +341,26 @@ class _VerificationWorkerState extends State<VerificationWorker> {
             ],
           ),
           const SizedBox(height: 20),
-          const Center(child: CircleAvatar(radius: 40, backgroundColor: Colors.white, child: Icon(Icons.person, color: Colors.black, size: 40))),
+          const Center(
+            child: CircleAvatar(
+              radius: 40,
+              backgroundColor: Colors.white,
+              child: Icon(Icons.person, color: Colors.black, size: 40),
+            ),
+          ),
           const SizedBox(height: 10),
-          Center(child: Text(worker.name, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold))),
+          Center(
+            child: Text(
+              worker.name,
+              style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
+            ),
+          ),
           const SizedBox(height: 20),
           Text("Work: ${worker.work}"),
           Text("Phone: ${worker.phone}"),
           Text("Email: ${worker.email}"),
           Text("Address: ${worker.address}"),
+          Text("Gender: ${worker.gender}"),
         ],
       ),
     );

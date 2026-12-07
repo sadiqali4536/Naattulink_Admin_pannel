@@ -7,6 +7,10 @@ import 'package:swiftclean_admin/MVVM/utils/rbac_session.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:http/http.dart' as http;
 import 'dart:convert';
+import 'package:file_picker/file_picker.dart';
+import 'package:swiftclean_admin/core/config/api_config.dart';
+import 'package:swiftclean_admin/core/imagekit/image_storage_type.dart';
+import 'package:swiftclean_admin/services/imagekit_service.dart';
 
 class Notifications extends StatefulWidget {
   const Notifications({super.key});
@@ -20,6 +24,8 @@ class _NotificationsState extends State<Notifications> {
   String? _filterStatus;
   String? _filterChannel;
   Set<String> _selectedNotificationIds = {};
+  int _currentPage = 1;
+  int _itemsPerPage = 10;
   late Stream<QuerySnapshot> _notificationsStream;
   final _session = RbacSession();
 
@@ -533,9 +539,24 @@ class _NotificationsState extends State<Notifications> {
   }
 
   Widget _buildDataTable(List<QueryDocumentSnapshot> docs) {
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: DataTable(
+    final int totalFiltered = docs.length;
+    final int totalPages =
+        totalFiltered == 0 ? 1 : (totalFiltered / _itemsPerPage).ceil();
+    final int safeCurrentPage = _currentPage.clamp(1, totalPages);
+    final int startIndex = (safeCurrentPage - 1) * _itemsPerPage;
+    final int endIndex =
+        (startIndex + _itemsPerPage) > totalFiltered
+            ? totalFiltered
+            : (startIndex + _itemsPerPage);
+    final List<QueryDocumentSnapshot> pagedDocs =
+        totalFiltered == 0 ? [] : docs.sublist(startIndex, endIndex);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: DataTable(
         headingRowColor: MaterialStateProperty.all(Colors.white),
         headingRowHeight: 48,
         headingTextStyle: GoogleFonts.inter(
@@ -583,7 +604,7 @@ class _NotificationsState extends State<Notifications> {
           const DataColumn(label: SizedBox(width: 100, child: Text('Actions'))),
         ],
         rows:
-            docs.map((doc) {
+            pagedDocs.map((doc) {
               final data = doc.data() as Map<String, dynamic>;
               String dateStr = 'N/A';
               if (data['created_at'] != null &&
@@ -622,13 +643,35 @@ class _NotificationsState extends State<Notifications> {
                   DataCell(
                     SizedBox(
                       width: 220,
-                      child: Text(
-                        data['title']?.toString() ?? '',
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w600,
-                          fontSize: 13,
-                          color: Colors.black87,
-                        ),
+                      child: Row(
+                        children: [
+                          if ((data['image_url']?.toString().trim() ?? '')
+                              .isNotEmpty) ...[
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(4),
+                              child: Image.network(
+                                data['image_url'].toString().trim(),
+                                width: 32,
+                                height: 32,
+                                fit: BoxFit.cover,
+                                errorBuilder:
+                                    (_, __, ___) => const SizedBox.shrink(),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                          ],
+                          Expanded(
+                            child: Text(
+                              data['title']?.toString() ?? '',
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w600,
+                                fontSize: 13,
+                                color: Colors.black87,
+                              ),
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ),
@@ -704,16 +747,25 @@ class _NotificationsState extends State<Notifications> {
                             if (_can('edit'))
                               IconButton(
                                 icon: const Icon(
-                                  Icons.edit_outlined,
+                                  Icons.visibility_outlined,
                                   size: 20,
-                                  color: Colors.blueAccent,
+                                  color: Color(0xFF0F766E),
                                 ),
+                                tooltip: 'View Notification',
                                 onPressed:
-                                    () =>
-                                        _showNotificationDialog(document: doc),
-                                padding: EdgeInsets.zero,
-                                constraints: const BoxConstraints(),
+                                    () => _showNotificationDetailsDialog(data),
                               ),
+                            IconButton(
+                              icon: const Icon(
+                                Icons.edit_outlined,
+                                size: 20,
+                                color: Colors.blueAccent,
+                              ),
+                              onPressed:
+                                  () => _showNotificationDialog(document: doc),
+                              padding: EdgeInsets.zero,
+                              constraints: const BoxConstraints(),
+                            ),
                             if (_can('edit') && _can('delete'))
                               const SizedBox(width: 12),
                             if (_can('delete'))
@@ -740,7 +792,168 @@ class _NotificationsState extends State<Notifications> {
                 ],
               );
             }).toList(),
-      ),
+          ),
+        ),
+        const Divider(height: 1, color: Color(0xFFE2E8F0)),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          child: _buildTableFooter(
+            totalFiltered,
+            safeCurrentPage,
+            totalPages,
+            startIndex,
+            endIndex,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildTableFooter(
+    int totalFiltered,
+    int currentPage,
+    int totalPages,
+    int startIndex,
+    int endIndex,
+  ) {
+    final List<int> visiblePages = [];
+    if (totalPages <= 7) {
+      for (int i = 1; i <= totalPages; i++) {
+        visiblePages.add(i);
+      }
+    } else {
+      visiblePages.add(1);
+      int start = (currentPage - 1).clamp(2, totalPages - 3);
+      int end = (currentPage + 1).clamp(4, totalPages - 1);
+      if (start > 2) visiblePages.add(-1);
+      for (int i = start; i <= end; i++) {
+        visiblePages.add(i);
+      }
+      if (end < totalPages - 1) visiblePages.add(-1);
+      visiblePages.add(totalPages);
+    }
+
+    final String showingText =
+        totalFiltered == 0
+            ? "Showing 0 to 0 of 0 notifications"
+            : "Showing ${startIndex + 1} to $endIndex of $totalFiltered notifications";
+
+    return Wrap(
+      alignment: WrapAlignment.spaceBetween,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      runSpacing: 8,
+      children: [
+        Text(
+          showingText,
+          style: GoogleFonts.inter(
+            fontSize: 12,
+            color: const Color(0xFF64748B),
+          ),
+        ),
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            IconButton(
+              icon: const Icon(Icons.chevron_left_rounded, size: 18),
+              onPressed:
+                  currentPage > 1
+                      ? () => setState(() => _currentPage = currentPage - 1)
+                      : null,
+            ),
+            ...visiblePages.map((page) {
+              if (page == -1) {
+                return Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  child: Text(
+                    "...",
+                    style: GoogleFonts.inter(color: const Color(0xFF94A3B8)),
+                  ),
+                );
+              }
+              final bool isSelected = page == currentPage;
+              return InkWell(
+                onTap: () => setState(() => _currentPage = page),
+                borderRadius: BorderRadius.circular(6),
+                child: Container(
+                  width: 28,
+                  height: 28,
+                  margin: const EdgeInsets.symmetric(horizontal: 2),
+                  decoration: BoxDecoration(
+                    color:
+                        isSelected
+                            ? const Color(0xFF10B981)
+                            : Colors.transparent,
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: Center(
+                    child: Text(
+                      page.toString(),
+                      style: GoogleFonts.inter(
+                        fontSize: 12,
+                        fontWeight:
+                            isSelected ? FontWeight.bold : FontWeight.w500,
+                        color:
+                            isSelected ? Colors.white : const Color(0xFF475569),
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            }),
+            IconButton(
+              icon: const Icon(Icons.chevron_right_rounded, size: 18),
+              onPressed:
+                  currentPage < totalPages
+                      ? () => setState(() => _currentPage = currentPage + 1)
+                      : null,
+            ),
+            const SizedBox(width: 16),
+            SizedBox(
+              width: 115,
+              height: 32,
+              child: DropdownButtonFormField<int>(
+                isExpanded: true,
+                initialValue: _itemsPerPage,
+                decoration: InputDecoration(
+                  isDense: true,
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 4,
+                  ),
+                  fillColor: Colors.white,
+                  filled: true,
+                  border: OutlineInputBorder(
+                    borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  enabledBorder: OutlineInputBorder(
+                    borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                ),
+                style: GoogleFonts.inter(
+                  color: const Color(0xFF1E293B),
+                  fontSize: 11,
+                ),
+                items: const [
+                  DropdownMenuItem(value: 10, child: Text("10 / page")),
+                  DropdownMenuItem(value: 20, child: Text("20 / page")),
+                  DropdownMenuItem(value: 50, child: Text("50 / page")),
+                  DropdownMenuItem(value: 100, child: Text("100 / page")),
+                ],
+                onChanged: (val) {
+                  if (val != null) {
+                    setState(() {
+                      _itemsPerPage = val;
+                      _currentPage = 1;
+                    });
+                  }
+                },
+              ),
+            ),
+          ],
+        ),
+      ],
     );
   }
 
@@ -835,6 +1048,75 @@ class _NotificationsState extends State<Notifications> {
           fontWeight: FontWeight.w600,
         ),
       ),
+    );
+  }
+
+  void _showNotificationDetailsDialog(Map<String, dynamic> data) {
+    final title = data['title']?.toString() ?? 'Notification';
+    final message = data['message']?.toString() ?? '';
+    final imageUrl = (data['image_url'] ?? '').toString().trim();
+    final audience = data['audience']?.toString() ?? '';
+    final status = data['status']?.toString() ?? '';
+
+    showDialog(
+      context: context,
+      builder:
+          (ctx) => AlertDialog(
+            title: Text(
+              title,
+              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
+            ),
+            content: SizedBox(
+              width: 420,
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (imageUrl.isNotEmpty) ...[
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(10),
+                        child: Image.network(
+                          imageUrl,
+                          width: double.infinity,
+                          height: 220,
+                          fit: BoxFit.cover,
+                          errorBuilder:
+                              (_, __, ___) => Container(
+                                height: 120,
+                                alignment: Alignment.center,
+                                color: Colors.grey.shade100,
+                                child: const Text('Unable to load image'),
+                              ),
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                    ],
+                    Text(
+                      message,
+                      style: const TextStyle(fontSize: 14, height: 1.4),
+                    ),
+                    if (audience.isNotEmpty || status.isNotEmpty) ...[
+                      const SizedBox(height: 12),
+                      Text(
+                        'Audience: $audience   •   Status: $status',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: Colors.grey.shade600,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('Close'),
+              ),
+            ],
+          ),
     );
   }
 
@@ -954,6 +1236,9 @@ class _NotificationDialogState extends State<_NotificationDialog>
   final _imageUrlController = TextEditingController();
   final _deepLinkController = TextEditingController();
   String _selectedPriority = 'High';
+  bool _isUploadingImage = false;
+  String? _uploadedImageFileId;
+  bool _imageOwnedByNotification = false;
 
   // In-App extras
   String _selectedType = 'Info';
@@ -969,17 +1254,24 @@ class _NotificationDialogState extends State<_NotificationDialog>
             .toLowerCase()
             .replaceAll(RegExp(r'[^a-z0-9\s-]'), '') // Remove punctuation
             .trim()
-            .replaceAll(RegExp(r'\s+'), '-'); // Replace spaces with single hyphen
+            .replaceAll(
+              RegExp(r'\s+'),
+              '-',
+            ); // Replace spaces with single hyphen
   }
 
   Future<void> _fetchCategories() async {
     try {
       final snap =
           await FirebaseFirestore.instance.collection('categories').get();
-      final slugs = snap.docs.map((doc) {
-        final title = doc.data()['title'] ?? doc.data()['name'] ?? '';
-        return _sanitizeSlug(title.toString());
-      }).where((s) => s != '/').toList();
+      final slugs =
+          snap.docs
+              .map((doc) {
+                final title = doc.data()['title'] ?? doc.data()['name'] ?? '';
+                return _sanitizeSlug(title.toString());
+              })
+              .where((s) => s != '/')
+              .toList();
 
       if (mounted) {
         setState(() {
@@ -1222,10 +1514,41 @@ class _NotificationDialogState extends State<_NotificationDialog>
             hint: 'Write your notification message here...',
             maxLines: 3,
           ),
-          _buildField(
-            'Image URL (optional)',
-            _imageUrlController,
-            hint: 'https://example.com/image.png',
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Expanded(
+                child: _buildField(
+                  'Image URL (optional)',
+                  _imageUrlController,
+                  hint: 'https://ik.imagekit.io/...',
+                ),
+              ),
+              const SizedBox(width: 8),
+              Padding(
+                padding: const EdgeInsets.only(bottom: 16),
+                child: ElevatedButton.icon(
+                  onPressed: _isUploadingImage ? null : _pickAndUploadImage,
+                  icon:
+                      _isUploadingImage
+                          ? const SizedBox(
+                            width: 14,
+                            height: 14,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                          : const Icon(Icons.cloud_upload_outlined, size: 16),
+                  label: Text(_isUploadingImage ? 'Uploading...' : 'Upload'),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF0F172A),
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 12,
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ),
           _buildDeepLinkField(
             'Deep Link (optional)',
@@ -1443,13 +1766,21 @@ class _NotificationDialogState extends State<_NotificationDialog>
                 return option.toLowerCase().contains(query);
               });
             },
-            fieldViewBuilder: (context, fieldTextEditingController, fieldFocusNode, onFieldSubmitted) {
+            fieldViewBuilder: (
+              context,
+              fieldTextEditingController,
+              fieldFocusNode,
+              onFieldSubmitted,
+            ) {
               return TextField(
                 controller: fieldTextEditingController,
                 focusNode: fieldFocusNode,
                 decoration: InputDecoration(
                   hintText: hint,
-                  hintStyle: const TextStyle(color: Colors.black38, fontSize: 13),
+                  hintStyle: const TextStyle(
+                    color: Colors.black38,
+                    fontSize: 13,
+                  ),
                   contentPadding: const EdgeInsets.symmetric(
                     horizontal: 14,
                     vertical: 12,
@@ -1489,16 +1820,21 @@ class _NotificationDialogState extends State<_NotificationDialog>
                         final option = options.elementAt(index);
                         return Builder(
                           builder: (context) {
-                            final bool highlight = AutocompleteHighlightedOption.of(context) == index;
+                            final bool highlight =
+                                AutocompleteHighlightedOption.of(context) ==
+                                index;
                             return InkWell(
                               onTap: () => onSelected(option),
                               child: Container(
-                                color: highlight ? Colors.grey[200] : Colors.transparent,
+                                color:
+                                    highlight
+                                        ? Colors.grey[200]
+                                        : Colors.transparent,
                                 padding: const EdgeInsets.all(12),
                                 child: Text(option),
                               ),
                             );
-                          }
+                          },
                         );
                       },
                     ),
@@ -1595,6 +1931,43 @@ class _NotificationDialogState extends State<_NotificationDialog>
     );
   }
 
+  Future<void> _pickAndUploadImage() async {
+    try {
+      final result = await FilePicker.platform.pickFiles(
+        type: FileType.image,
+        withData: true,
+      );
+      if (result == null || result.files.isEmpty) return;
+      final file = result.files.first;
+      if (file.bytes == null) return;
+
+      setState(() => _isUploadingImage = true);
+      final uploadRes = await ImageKitService().uploadImage(
+        storageType: ImageStorageType.banners,
+        imageBytes: file.bytes!,
+        fileName: 'notif_${DateTime.now().millisecondsSinceEpoch}_${file.name}',
+      );
+      if (mounted) {
+        setState(() {
+          _imageUrlController.text = uploadRes.imageUrl;
+          _uploadedImageFileId = uploadRes.imageFileId;
+          _imageOwnedByNotification = true;
+          _isUploadingImage = false;
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() => _isUploadingImage = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Image upload failed: $e'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    }
+  }
+
   void _send() async {
     if (_titleController.text.trim().isEmpty ||
         _messageController.text.trim().isEmpty) {
@@ -1631,6 +2004,10 @@ class _NotificationDialogState extends State<_NotificationDialog>
 
     if (isPush) {
       data['image_url'] = _imageUrlController.text.trim();
+      if (_uploadedImageFileId != null && _uploadedImageFileId!.isNotEmpty) {
+        data['image_file_id'] = _uploadedImageFileId;
+        data['image_owned_by_notification'] = _imageOwnedByNotification;
+      }
       data['deep_link'] = _deepLinkController.text.trim();
       data['priority'] = _selectedPriority;
     } else {
@@ -1660,8 +2037,7 @@ class _NotificationDialogState extends State<_NotificationDialog>
         final idToken = await user?.getIdToken();
 
         if (idToken != null) {
-          // Replace with your Vercel production URL later
-          final apiUrl = 'http://localhost:3000/api/send-notification';
+          final apiUrl = ApiConfig.notificationApiUrl;
 
           final response = await http.post(
             Uri.parse(apiUrl),
@@ -1673,7 +2049,23 @@ class _NotificationDialogState extends State<_NotificationDialog>
           );
 
           if (response.statusCode != 200) {
-            print('Backend Error: ${response.body}');
+            String errMsg = 'Push delivery failed (${response.statusCode})';
+            try {
+              final errJson = jsonDecode(response.body);
+              if (errJson is Map && errJson['message'] != null) {
+                errMsg = errJson['message'].toString();
+              }
+            } catch (_) {}
+            if (mounted) {
+              setState(() => _isSending = false);
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text('Saved in-app, but push failed: $errMsg'),
+                  backgroundColor: Colors.red,
+                ),
+              );
+            }
+            return;
           }
         }
       }
