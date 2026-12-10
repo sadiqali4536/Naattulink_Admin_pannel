@@ -1,10 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_functions/cloud_functions.dart';
+import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter/foundation.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:swiftclean_admin/MVVM/model/models/admin_model.dart';
 import 'package:swiftclean_admin/MVVM/utils/rbac_session.dart';
+import 'package:file_picker/file_picker.dart';
+import 'package:swiftclean_admin/core/imagekit/image_storage_type.dart';
+import 'package:swiftclean_admin/services/imagekit_service.dart';
+import 'package:swiftclean_admin/MVVM/view/pages.dart/Settings/home_app_bar_settings_card.dart';
 
 class PreferencesSettingsPage extends StatefulWidget {
   const PreferencesSettingsPage({super.key});
@@ -55,6 +61,13 @@ class _PreferencesSettingsPageState extends State<PreferencesSettingsPage> {
   // Saving states
   bool _isSavingGeneral = false;
   bool _isSavingMaintenance = false;
+
+  // Home Page App Bar Settings
+  String _appBarBgType = 'color';
+  String _appBarImageUrl = '';
+  String _appBarImageFileId = '';
+  bool _isUploadingAppBar = false;
+  bool _isSavingAppBar = false;
 
   // App Version Management
   final TextEditingController _minAndroidVersionController =
@@ -654,7 +667,13 @@ class _PreferencesSettingsPageState extends State<PreferencesSettingsPage> {
     } else if (selectedTab == "Maintenance Mode") {
       return Column(children: [_buildMaintenanceModeCard()]);
     }
-    return Column(children: [_buildGeneralInfoCard()]);
+    return Column(
+      children: [
+        _buildGeneralInfoCard(),
+        const SizedBox(height: 24),
+        const HomeAppBarSettingsCard(),
+      ],
+    );
   }
 
   Widget _buildRightColumn() {
@@ -665,7 +684,515 @@ class _PreferencesSettingsPageState extends State<PreferencesSettingsPage> {
     } else if (selectedTab == "Maintenance Mode") {
       return const SizedBox.shrink();
     }
-    return Column(children: [_buildPlatformStatusCard()]);
+    return Column(
+      children: [
+        _buildPlatformStatusCard(),
+        const SizedBox(height: 24),
+        _buildHomeAppBarImageCard(),
+      ],
+    );
+  }
+
+  bool _isUploadingAppBarImage = false;
+
+  Future<void> _uploadAppBarImage() async {
+    try {
+      final picked = await ImagePicker().pickImage(
+        source: ImageSource.gallery,
+        imageQuality: 85,
+      );
+      if (picked == null) return;
+
+      setState(() => _isUploadingAppBarImage = true);
+      final bytes = await picked.readAsBytes();
+      final ref = FirebaseStorage.instance
+          .ref()
+          .child('app_config/home_app_bar_${DateTime.now().millisecondsSinceEpoch}.jpg');
+      await ref.putData(bytes, SettableMetadata(contentType: 'image/jpeg'));
+      final downloadUrl = await ref.getDownloadURL();
+
+      await FirebaseFirestore.instance
+          .collection('app_config')
+          .doc('home_app_bar')
+          .set({
+        'imageUrl': downloadUrl,
+        'updatedAt': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true));
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Home App Bar image updated successfully.'),
+            backgroundColor: Colors.green,
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Failed to upload image: $e'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isUploadingAppBarImage = false);
+    }
+  }
+
+  Future<void> _removeAppBarImage() async {
+    setState(() => _isUploadingAppBarImage = true);
+    try {
+      await FirebaseFirestore.instance
+          .collection('app_config')
+          .doc('home_app_bar')
+          .set({
+        'imageUrl': '',
+        'updatedAt': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true));
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Home App Bar image removed. Default color restored.'),
+            backgroundColor: Colors.orange,
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Failed to remove image: $e'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isUploadingAppBarImage = false);
+    }
+  }
+
+  Widget _buildHomeAppBarImageCard() {
+    return _buildCard(
+      child: StreamBuilder<DocumentSnapshot>(
+        stream: FirebaseFirestore.instance
+            .collection('app_config')
+            .doc('home_app_bar')
+            .snapshots(),
+        builder: (context, snapshot) {
+          final data = snapshot.data?.data() as Map<String, dynamic>?;
+          final imageUrl = (data?['imageUrl'] ?? '').toString().trim();
+          final hasImage = imageUrl.isNotEmpty;
+
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Home Page App Bar Image',
+                style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                  color: Color(0xFF1F2937),
+                ),
+              ),
+              const SizedBox(height: 6),
+              const Text(
+                'Upload a custom background image for the mobile Home Page App Bar, or remove it to use the default navy color.',
+                style: TextStyle(fontSize: 13, color: Color(0xFF6B7280)),
+              ),
+              const SizedBox(height: 16),
+              Container(
+                height: 120,
+                width: double.infinity,
+                decoration: BoxDecoration(
+                  color: const Color(0xFF0F2E5A),
+                  borderRadius: BorderRadius.circular(14),
+                  image: hasImage
+                      ? DecorationImage(
+                          image: NetworkImage(imageUrl),
+                          fit: BoxFit.cover,
+                        )
+                      : null,
+                ),
+                child: hasImage
+                    ? null
+                    : const Center(
+                        child: Text(
+                          'Default Color (#0F2E5A)',
+                          style: TextStyle(
+                            color: Colors.white70,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+              ),
+              const SizedBox(height: 16),
+              if (_can('edit'))
+                Row(
+                  children: [
+                    ElevatedButton.icon(
+                      onPressed:
+                          _isUploadingAppBarImage ? null : _uploadAppBarImage,
+                      icon: _isUploadingAppBarImage
+                          ? const SizedBox(
+                              width: 16,
+                              height: 16,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : Icon(hasImage ? Icons.refresh : Icons.upload),
+                      label: Text(hasImage ? 'Replace Image' : 'Upload Image'),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFF0F2E5A),
+                        foregroundColor: Colors.white,
+                      ),
+                    ),
+                    if (hasImage) ...[
+                      const SizedBox(width: 12),
+                      OutlinedButton.icon(
+                        onPressed:
+                            _isUploadingAppBarImage ? null : _removeAppBarImage,
+                        icon: const Icon(Icons.delete_outline, color: Colors.red),
+                        label: const Text('Remove',
+                            style: TextStyle(color: Colors.red)),
+                      ),
+                    ],
+                  ],
+                ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _buildHomeAppBarSettingsCard() {
+    final bool hasImage =
+        _appBarBgType == 'image' && _appBarImageUrl.isNotEmpty;
+
+    return _buildCard(
+      child: StreamBuilder<DocumentSnapshot>(
+        stream:
+            FirebaseFirestore.instance
+                .collection('site_settings')
+                .doc('home_page')
+                .snapshots(),
+        builder: (context, snapshot) {
+          if (snapshot.hasData && snapshot.data!.exists && !_isUploadingAppBar && !_isSavingAppBar) {
+            final data = snapshot.data!.data() as Map<String, dynamic>?;
+            final appBar = data?['appBar'] as Map<String, dynamic>?;
+            if (appBar != null) {
+              _appBarBgType = appBar['backgroundType']?.toString() ?? 'color';
+              _appBarImageUrl = appBar['imageUrl']?.toString() ?? '';
+              _appBarImageFileId = appBar['imageFileId']?.toString() ?? '';
+            }
+          }
+
+          final bool activeHasImage =
+              _appBarBgType == 'image' && _appBarImageUrl.isNotEmpty;
+
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Home Page App Bar Settings',
+                style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                  color: Color(0xFF0F172A),
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                'Customize the Home Page App Bar background with an ImageKit-hosted image or restore the default #0F2E5A color.',
+                style: TextStyle(fontSize: 13, color: Colors.grey.shade600),
+              ),
+              const SizedBox(height: 20),
+              ClipRRect(
+                borderRadius: const BorderRadius.only(
+                  bottomLeft: Radius.circular(24),
+                  bottomRight: Radius.circular(24),
+                  topLeft: Radius.circular(12),
+                  topRight: Radius.circular(12),
+                ),
+                child: Container(
+                  height: 120,
+                  width: double.infinity,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF0F2E5A),
+                    image:
+                        activeHasImage
+                            ? DecorationImage(
+                              image: NetworkImage(_appBarImageUrl),
+                              fit: BoxFit.cover,
+                            )
+                            : null,
+                  ),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 20,
+                      vertical: 16,
+                    ),
+                    decoration: BoxDecoration(
+                      color:
+                          activeHasImage
+                              ? Colors.black.withValues(alpha: 0.28)
+                              : Colors.transparent,
+                    ),
+                    child: Row(
+                      children: [
+                        const CircleAvatar(
+                          radius: 18,
+                          backgroundColor: Color(0xFFFFB800),
+                          child: Text(
+                            'N',
+                            style: TextStyle(
+                              color: Color(0xFF0F2E5A),
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        const Text(
+                          'NaattuLink Home App Bar',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 15,
+                          ),
+                        ),
+                        const Spacer(),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.2),
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Text(
+                            activeHasImage ? 'Image Mode' : 'Default Color',
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 20),
+              Wrap(
+                spacing: 12,
+                runSpacing: 12,
+                children: [
+                  ElevatedButton.icon(
+                    onPressed:
+                        (_isUploadingAppBar || !_can(Perms.edit))
+                            ? null
+                            : _pickAndUploadAppBarImage,
+                    icon:
+                        _isUploadingAppBar
+                            ? const SizedBox(
+                              width: 16,
+                              height: 16,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: Colors.white,
+                              ),
+                            )
+                            : const Icon(Icons.cloud_upload_outlined, size: 18),
+                    label: Text(
+                      _isUploadingAppBar
+                          ? 'Uploading...'
+                          : (hasImage ? 'Replace Image' : 'Upload Image'),
+                    ),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFF0F2E5A),
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 18,
+                        vertical: 12,
+                      ),
+                    ),
+                  ),
+                  if (activeHasImage)
+                    OutlinedButton.icon(
+                      onPressed:
+                          (_isSavingAppBar || !_can(Perms.edit))
+                              ? null
+                              : _confirmRemoveHomeAppBarImage,
+                      icon: const Icon(
+                        Icons.delete_outline,
+                        size: 18,
+                        color: Colors.red,
+                      ),
+                      label: const Text(
+                        'Remove Image',
+                        style: TextStyle(color: Colors.red),
+                      ),
+                      style: OutlinedButton.styleFrom(
+                        side: const BorderSide(color: Colors.red),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 18,
+                          vertical: 12,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  Future<void> _pickAndUploadAppBarImage() async {
+    try {
+      final result = await FilePicker.platform.pickFiles(
+        type: FileType.image,
+        withData: true,
+      );
+      if (result == null || result.files.isEmpty) return;
+      final file = result.files.first;
+      if (file.bytes == null) return;
+
+      if (file.bytes!.length > 5 * 1024 * 1024) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Image must be smaller than 5 MB.'),
+              backgroundColor: Colors.red,
+            ),
+          );
+        }
+        return;
+      }
+
+      setState(() => _isUploadingAppBar = true);
+      final uploadRes = await ImageKitService().uploadImage(
+        storageType: ImageStorageType.banners,
+        imageBytes: file.bytes!,
+        fileName: 'appbar_${DateTime.now().millisecondsSinceEpoch}_${file.name}',
+      );
+
+      await FirebaseFirestore.instance
+          .collection('site_settings')
+          .doc('home_page')
+          .set({
+            'appBar': {
+              'backgroundType': 'image',
+              'backgroundColor': '#0F2E5A',
+              'imageUrl': uploadRes.imageUrl,
+              'imageFileId': uploadRes.imageFileId,
+              'updatedAt': FieldValue.serverTimestamp(),
+            },
+          }, SetOptions(merge: true));
+
+      if (mounted) {
+        setState(() {
+          _appBarBgType = 'image';
+          _appBarImageUrl = uploadRes.imageUrl;
+          _appBarImageFileId = uploadRes.imageFileId;
+          _isUploadingAppBar = false;
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Home Page App Bar image published!'),
+            backgroundColor: Colors.green,
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() => _isUploadingAppBar = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Upload failed: $e'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    }
+  }
+
+  void _confirmRemoveHomeAppBarImage() {
+    showDialog(
+      context: context,
+      builder:
+          (ctx) => AlertDialog(
+            title: const Text('Remove App Bar Image?'),
+            content: const Text(
+              'This will restore the default #0F2E5A background color on the Home Page App Bar.',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('Cancel'),
+              ),
+              ElevatedButton(
+                onPressed: () {
+                  Navigator.pop(ctx);
+                  _removeHomeAppBarImage();
+                },
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: Colors.red,
+                  foregroundColor: Colors.white,
+                ),
+                child: const Text('Remove'),
+              ),
+            ],
+          ),
+    );
+  }
+
+  Future<void> _removeHomeAppBarImage() async {
+    setState(() => _isSavingAppBar = true);
+    try {
+      await FirebaseFirestore.instance
+          .collection('site_settings')
+          .doc('home_page')
+          .set({
+            'appBar': {
+              'backgroundType': 'color',
+              'backgroundColor': '#0F2E5A',
+              'imageUrl': '',
+              'imageFileId': '',
+              'updatedAt': FieldValue.serverTimestamp(),
+            },
+          }, SetOptions(merge: true));
+
+      if (mounted) {
+        setState(() {
+          _appBarBgType = 'color';
+          _appBarImageUrl = '';
+          _appBarImageFileId = '';
+          _isSavingAppBar = false;
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('App Bar restored to default color.'),
+            backgroundColor: Colors.green,
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() => _isSavingAppBar = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Failed to remove image: $e'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    }
   }
 
   Widget _buildCard({required Widget child}) {

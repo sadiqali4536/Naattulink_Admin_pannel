@@ -9,6 +9,7 @@ import 'package:image/image.dart' as img;
 import 'package:swiftclean_admin/core/imagekit/imagekit_base_service.dart';
 import 'package:swiftclean_admin/modules/advertisements/advertisement_service.dart';
 import 'package:swiftclean_admin/MVVM/model/models/admin_model.dart';
+import 'package:swiftclean_admin/MVVM/view/pages.dart/Settings/home_app_bar_settings_card.dart';
 import 'package:swiftclean_admin/MVVM/utils/rbac_session.dart';
 import 'package:flutter/services.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
@@ -247,6 +248,7 @@ class _AdspromotionState extends State<Adspromotion> {
   String _selectedSortBy = 'Created Date';
   late Stream<QuerySnapshot> _advertisementsStream;
   late Stream<DocumentSnapshot> _adsContactStream;
+  bool _showAppBarSettings = false;
 
   @override
   void initState() {
@@ -472,6 +474,46 @@ class _AdspromotionState extends State<Adspromotion> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                Row(
+                  children: [
+                    ChoiceChip(
+                      label: Text(
+                        'Banner Ads',
+                        style: TextStyle(
+                          color: !_showAppBarSettings
+                              ? Colors.white
+                              : const Color(0xFF1E293B),
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      selected: !_showAppBarSettings,
+                      selectedColor: const Color(0xFF0F2E5A),
+                      checkmarkColor: Colors.white,
+                      onSelected:
+                          (_) => setState(() => _showAppBarSettings = false),
+                    ),
+                    const SizedBox(width: 12),
+                    ChoiceChip(
+                      label: Text(
+                        'Home App Bar Image',
+                        style: TextStyle(
+                          color: _showAppBarSettings
+                              ? Colors.white
+                              : const Color(0xFF1E293B),
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      selected: _showAppBarSettings,
+                      selectedColor: const Color(0xFF0F2E5A),
+                      checkmarkColor: Colors.white,
+                      onSelected:
+                          (_) => setState(() => _showAppBarSettings = true),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 20),
+                if (_showAppBarSettings) const HomeAppBarSettingsCard(),
+                if (!_showAppBarSettings)
                 // Dashboard Header Section and Ads Contact
                 StreamBuilder<DocumentSnapshot>(
                   stream: _adsContactStream,
