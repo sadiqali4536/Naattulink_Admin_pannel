@@ -12,6 +12,76 @@ import 'package:swiftclean_admin/core/imagekit/image_storage_type.dart';
 import 'package:swiftclean_admin/services/imagekit_service.dart';
 import 'package:swiftclean_admin/MVVM/view/pages.dart/Settings/home_app_bar_settings_card.dart';
 
+// The customer app and this panel historically used different Firestore
+// field names for the same settings. Prefer the customer-app (canonical)
+// name, fall back to the legacy panel name / old renamed field. A present
+// but empty new field falls through to the legacy field.
+String configStringValue(
+  Map<String, dynamic> data,
+  List<String> keys, {
+  String fallback = '',
+}) {
+  for (final key in keys) {
+    final value = data[key];
+    if (value is String && value.isNotEmpty) return value;
+    if (value is num) return value.toString();
+  }
+  return fallback;
+}
+
+bool configBoolValue(Map<String, dynamic> data, List<String> keys) {
+  for (final key in keys) {
+    final value = data[key];
+    if (value is bool) return value;
+  }
+  return false;
+}
+
+/// Firestore payload for App Version Management (without `lastUpdated`).
+/// New compatibility names are written first-class and the legacy review
+/// names are dual-written with the same values so app builds predating the
+/// rename keep reading them; legacy keys are never deleted here. Applied
+/// with `SetOptions(merge: true)`, so unrelated fields are preserved.
+Map<String, dynamic> buildAppVersionSettingsMap({
+  required String androidVersion,
+  required String iosVersion,
+  required String minAndroidVersion,
+  required String minIosVersion,
+  required String androidCompatibilityVersion,
+  required String iosCompatibilityVersion,
+  required String androidStoreUrl,
+  required String iosStoreUrl,
+  required bool forceUpdateAndroid,
+  required bool forceUpdateIos,
+  required bool optionalUpdateAndroid,
+  required bool optionalUpdateIos,
+}) {
+  return {
+    'appVersion': androidVersion,
+    'iosAppVersion': iosVersion,
+    'latest_version_android': androidVersion,
+    'latest_version_ios': iosVersion,
+    'min_version_android': minAndroidVersion,
+    'min_version_ios': minIosVersion,
+    'min_supported_version_android': minAndroidVersion,
+    'min_supported_version_ios': minIosVersion,
+    'android_compatibility_version': androidCompatibilityVersion,
+    'ios_compatibility_version': iosCompatibilityVersion,
+    'android_review_version': androidCompatibilityVersion,
+    'ios_review_version': iosCompatibilityVersion,
+    'play_store_url': androidStoreUrl,
+    'app_store_url': iosStoreUrl,
+    'store_url_android': androidStoreUrl,
+    'store_url_ios': iosStoreUrl,
+    'force_update_android': forceUpdateAndroid,
+    'force_update_ios': forceUpdateIos,
+    'force_update_enabled_android': forceUpdateAndroid,
+    'force_update_enabled_ios': forceUpdateIos,
+    'optional_update_enabled_android': optionalUpdateAndroid,
+    'optional_update_enabled_ios': optionalUpdateIos,
+  };
+}
+
 class PreferencesSettingsPage extends StatefulWidget {
   const PreferencesSettingsPage({super.key});
 
@@ -74,6 +144,10 @@ class _PreferencesSettingsPageState extends State<PreferencesSettingsPage> {
       TextEditingController();
   final TextEditingController _minIosVersionController =
       TextEditingController();
+  final TextEditingController _androidCompatibilityVersionController =
+      TextEditingController();
+  final TextEditingController _iosCompatibilityVersionController =
+      TextEditingController();
   final TextEditingController _androidStoreUrlController =
       TextEditingController();
   final TextEditingController _iosStoreUrlController = TextEditingController();
@@ -85,6 +159,8 @@ class _PreferencesSettingsPageState extends State<PreferencesSettingsPage> {
 
   String _origMinAndroidVersion = '';
   String _origMinIosVersion = '';
+  String _origAndroidCompatibilityVersion = '';
+  String _origIosCompatibilityVersion = '';
   String _origAndroidStoreUrl = '';
   String _origIosStoreUrl = '';
   bool _origForceUpdateAndroid = false;
@@ -94,11 +170,40 @@ class _PreferencesSettingsPageState extends State<PreferencesSettingsPage> {
 
   bool _isSavingAppVersion = false;
 
+  // App visibility (per-platform, read by customer app AppConfigService)
+  bool _freeModeAndroid = false;
+  bool _freeModeIos = false;
+  bool _showPricesAndroid = true;
+  bool _showPricesIos = true;
+  bool _showPaymentMethodsAndroid = true;
+  bool _showPaymentMethodsIos = true;
+
+  bool _origFreeModeAndroid = false;
+  bool _origFreeModeIos = false;
+  bool _origShowPricesAndroid = true;
+  bool _origShowPricesIos = true;
+  bool _origShowPaymentMethodsAndroid = true;
+  bool _origShowPaymentMethodsIos = true;
+
+  bool _isSavingVisibility = false;
+
+  bool get hasVisibilityChanges =>
+      _freeModeAndroid != _origFreeModeAndroid ||
+      _freeModeIos != _origFreeModeIos ||
+      _showPricesAndroid != _origShowPricesAndroid ||
+      _showPricesIos != _origShowPricesIos ||
+      _showPaymentMethodsAndroid != _origShowPaymentMethodsAndroid ||
+      _showPaymentMethodsIos != _origShowPaymentMethodsIos;
+
   bool get hasAppVersionChanges =>
       _appVersionController.text != _origAppVersion ||
       _iosAppVersionController.text != _origIosAppVersion ||
       _minAndroidVersionController.text != _origMinAndroidVersion ||
       _minIosVersionController.text != _origMinIosVersion ||
+      _androidCompatibilityVersionController.text !=
+          _origAndroidCompatibilityVersion ||
+      _iosCompatibilityVersionController.text !=
+          _origIosCompatibilityVersion ||
       _androidStoreUrlController.text != _origAndroidStoreUrl ||
       _iosStoreUrlController.text != _origIosStoreUrl ||
       _forceUpdateAndroid != _origForceUpdateAndroid ||
@@ -173,6 +278,10 @@ class _PreferencesSettingsPageState extends State<PreferencesSettingsPage> {
     _servicePlatformFeeController.addListener(() => setState(() {}));
     _minAndroidVersionController.addListener(() => setState(() {}));
     _minIosVersionController.addListener(() => setState(() {}));
+    _androidCompatibilityVersionController.addListener(
+      () => setState(() {}),
+    );
+    _iosCompatibilityVersionController.addListener(() => setState(() {}));
     _androidStoreUrlController.addListener(() => setState(() {}));
     _iosStoreUrlController.addListener(() => setState(() {}));
     _maintenanceMessageController.addListener(() => setState(() {}));
@@ -198,8 +307,16 @@ class _PreferencesSettingsPageState extends State<PreferencesSettingsPage> {
         final data = doc.data()!;
         _origSupportEmail = data['supportEmail'] ?? 'support@naattulink.com';
         _origSupportPhone = data['supportPhone'] ?? '+91 98765 43210';
-        _origAppVersion = data['appVersion'] ?? '1.0.0';
-        _origIosAppVersion = data['iosAppVersion'] ?? '1.0.0';
+        _origAppVersion = configStringValue(
+          data,
+          ['latest_version_android', 'appVersion'],
+          fallback: '1.0.0',
+        );
+        _origIosAppVersion = configStringValue(
+          data,
+          ['latest_version_ios', 'iosAppVersion'],
+          fallback: '1.0.0',
+        );
         _origLanguage = data['defaultLanguage'] ?? 'English';
         _origTimezone = data['timezone'] ?? 'Asia/Kolkata (GMT +05:30)';
 
@@ -217,22 +334,63 @@ class _PreferencesSettingsPageState extends State<PreferencesSettingsPage> {
         _origServicePlatformFee = data['ServicePlatformFee']?.toString() ?? '1';
         _origServicePlatformFeeStatus =
             data['ServicePlatformFeeStatus']?.toString() ?? 'Active';
-        _origMinAndroidVersion =
-            data['min_supported_version_android'] ?? '1.0.0';
-        _origMinIosVersion = data['min_supported_version_ios'] ?? '1.0.0';
-        _origAndroidStoreUrl = data['store_url_android'] ?? '';
-        _origIosStoreUrl = data['store_url_ios'] ?? '';
-        _origForceUpdateAndroid =
-            data['force_update_enabled_android'] as bool? ?? false;
-        _origForceUpdateIos =
-            data['force_update_enabled_ios'] as bool? ?? false;
+        _origMinAndroidVersion = configStringValue(
+          data,
+          ['min_version_android', 'min_supported_version_android'],
+          fallback: '1.0.0',
+        );
+        _origMinIosVersion = configStringValue(
+          data,
+          ['min_version_ios', 'min_supported_version_ios'],
+          fallback: '1.0.0',
+        );
+        _origAndroidCompatibilityVersion = configStringValue(data, [
+          'android_compatibility_version',
+          'android_review_version',
+        ]);
+        _origIosCompatibilityVersion = configStringValue(data, [
+          'ios_compatibility_version',
+          'ios_review_version',
+        ]);
+        _origAndroidStoreUrl = configStringValue(data, [
+          'play_store_url',
+          'store_url_android',
+        ]);
+        _origIosStoreUrl = configStringValue(data, [
+          'app_store_url',
+          'store_url_ios',
+        ]);
+        _origForceUpdateAndroid = configBoolValue(data, [
+          'force_update_android',
+          'force_update_enabled_android',
+        ]);
+        _origForceUpdateIos = configBoolValue(data, [
+          'force_update_ios',
+          'force_update_enabled_ios',
+        ]);
         _origOptionalUpdateAndroid =
             data['optional_update_enabled_android'] as bool? ?? false;
         _origOptionalUpdateIos =
             data['optional_update_enabled_ios'] as bool? ?? false;
+        _origFreeModeAndroid =
+            data['free_mode_enabled_android'] as bool? ?? false;
+        _origFreeModeIos = data['free_mode_enabled_ios'] as bool? ?? false;
+        _origShowPricesAndroid =
+            data['show_prices_android'] as bool? ?? true;
+        _origShowPricesIos = data['show_prices_ios'] as bool? ?? true;
+        _origShowPaymentMethodsAndroid =
+            data['show_payment_methods_android'] as bool? ?? true;
+        _origShowPaymentMethodsIos =
+            data['show_payment_methods_ios'] as bool? ?? true;
 
-        _origMaintenanceMode = data['maintenanceMode'] as bool? ?? false;
-        _origMaintenanceMessage = data['maintenanceMessage'] ?? '';
+        _origMaintenanceMode = configBoolValue(data, [
+          'maintenance_mode',
+          'maintenanceMode',
+        ]);
+        _origMaintenanceMessage = configStringValue(data, [
+          'maintenance_message',
+          'maintenanceMessage',
+        ]);
       } else {
         _origSupportEmail = 'support@naattulink.com';
         _origSupportPhone = '+91 98765 43210';
@@ -255,12 +413,20 @@ class _PreferencesSettingsPageState extends State<PreferencesSettingsPage> {
         _origServicePlatformFeeStatus = 'Active';
         _origMinAndroidVersion = '1.0.0';
         _origMinIosVersion = '1.0.0';
+        _origAndroidCompatibilityVersion = '';
+        _origIosCompatibilityVersion = '';
         _origAndroidStoreUrl = '';
         _origIosStoreUrl = '';
         _origForceUpdateAndroid = false;
         _origForceUpdateIos = false;
         _origOptionalUpdateAndroid = false;
         _origOptionalUpdateIos = false;
+        _origFreeModeAndroid = false;
+        _origFreeModeIos = false;
+        _origShowPricesAndroid = true;
+        _origShowPricesIos = true;
+        _origShowPaymentMethodsAndroid = true;
+        _origShowPaymentMethodsIos = true;
 
         _origMaintenanceMode = false;
         _origMaintenanceMessage = '';
@@ -283,10 +449,21 @@ class _PreferencesSettingsPageState extends State<PreferencesSettingsPage> {
       _servicePlatformFeeStatus = _origServicePlatformFeeStatus;
       _minAndroidVersionController.text = _origMinAndroidVersion;
       _minIosVersionController.text = _origMinIosVersion;
+      _androidCompatibilityVersionController.text =
+          _origAndroidCompatibilityVersion;
+      _iosCompatibilityVersionController.text = _origIosCompatibilityVersion;
       _androidStoreUrlController.text = _origAndroidStoreUrl;
       _iosStoreUrlController.text = _origIosStoreUrl;
       _forceUpdateAndroid = _origForceUpdateAndroid;
       _forceUpdateIos = _origForceUpdateIos;
+      _optionalUpdateAndroid = _origOptionalUpdateAndroid;
+      _optionalUpdateIos = _origOptionalUpdateIos;
+      _freeModeAndroid = _origFreeModeAndroid;
+      _freeModeIos = _origFreeModeIos;
+      _showPricesAndroid = _origShowPricesAndroid;
+      _showPricesIos = _origShowPricesIos;
+      _showPaymentMethodsAndroid = _origShowPaymentMethodsAndroid;
+      _showPaymentMethodsIos = _origShowPaymentMethodsIos;
 
       maintenanceMode = _origMaintenanceMode;
       _maintenanceMessageController.text = _origMaintenanceMessage;
@@ -309,6 +486,12 @@ class _PreferencesSettingsPageState extends State<PreferencesSettingsPage> {
     _storeGstFeeController.dispose();
     _serviceGstFeeController.dispose();
     _servicePlatformFeeController.dispose();
+    _minAndroidVersionController.dispose();
+    _minIosVersionController.dispose();
+    _androidCompatibilityVersionController.dispose();
+    _iosCompatibilityVersionController.dispose();
+    _androidStoreUrlController.dispose();
+    _iosStoreUrlController.dispose();
     super.dispose();
   }
 
@@ -381,6 +564,8 @@ class _PreferencesSettingsPageState extends State<PreferencesSettingsPage> {
             'timezone': _timezone,
             'appVersion': _appVersionController.text,
             'iosAppVersion': _iosAppVersionController.text,
+            'latest_version_android': _appVersionController.text,
+            'latest_version_ios': _iosAppVersionController.text,
             'lastUpdated': FieldValue.serverTimestamp(),
           }, SetOptions(merge: true));
       if (mounted) {
@@ -453,10 +638,16 @@ class _PreferencesSettingsPageState extends State<PreferencesSettingsPage> {
   Future<void> _saveAppVersionSettings() async {
     // Basic validation
     final verRegex = RegExp(r'^\d+\.\d+\.\d+$');
+    final androidCompatibility = _androidCompatibilityVersionController.text
+        .trim();
+    final iosCompatibility = _iosCompatibilityVersionController.text.trim();
     if (!verRegex.hasMatch(_appVersionController.text) ||
         !verRegex.hasMatch(_iosAppVersionController.text) ||
         !verRegex.hasMatch(_minAndroidVersionController.text) ||
-        !verRegex.hasMatch(_minIosVersionController.text)) {
+        !verRegex.hasMatch(_minIosVersionController.text) ||
+        (androidCompatibility.isNotEmpty &&
+            !verRegex.hasMatch(androidCompatibility)) ||
+        (iosCompatibility.isNotEmpty && !verRegex.hasMatch(iosCompatibility))) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Invalid version format. Use x.y.z (e.g. 1.2.10)'),
@@ -471,16 +662,20 @@ class _PreferencesSettingsPageState extends State<PreferencesSettingsPage> {
           .collection('platform_settings')
           .doc('general')
           .set({
-            'appVersion': _appVersionController.text,
-            'iosAppVersion': _iosAppVersionController.text,
-            'latest_version_android': _appVersionController.text,
-            'latest_version_ios': _iosAppVersionController.text,
-            'min_supported_version_android': _minAndroidVersionController.text,
-            'min_supported_version_ios': _minIosVersionController.text,
-            'store_url_android': _androidStoreUrlController.text,
-            'store_url_ios': _iosStoreUrlController.text,
-            'force_update_enabled_android': _forceUpdateAndroid,
-            'force_update_enabled_ios': _forceUpdateIos,
+            ...buildAppVersionSettingsMap(
+              androidVersion: _appVersionController.text,
+              iosVersion: _iosAppVersionController.text,
+              minAndroidVersion: _minAndroidVersionController.text,
+              minIosVersion: _minIosVersionController.text,
+              androidCompatibilityVersion: androidCompatibility,
+              iosCompatibilityVersion: iosCompatibility,
+              androidStoreUrl: _androidStoreUrlController.text,
+              iosStoreUrl: _iosStoreUrlController.text,
+              forceUpdateAndroid: _forceUpdateAndroid,
+              forceUpdateIos: _forceUpdateIos,
+              optionalUpdateAndroid: _optionalUpdateAndroid,
+              optionalUpdateIos: _optionalUpdateIos,
+            ),
             'lastUpdated': FieldValue.serverTimestamp(),
           }, SetOptions(merge: true));
       if (mounted) {
@@ -489,17 +684,17 @@ class _PreferencesSettingsPageState extends State<PreferencesSettingsPage> {
           _origIosAppVersion = _iosAppVersionController.text;
           _origMinAndroidVersion = _minAndroidVersionController.text;
           _origMinIosVersion = _minIosVersionController.text;
+          _origAndroidCompatibilityVersion = androidCompatibility;
+          _origIosCompatibilityVersion = iosCompatibility;
           _origAndroidStoreUrl = _androidStoreUrlController.text;
           _origIosStoreUrl = _iosStoreUrlController.text;
           _origForceUpdateAndroid = _forceUpdateAndroid;
           _origForceUpdateIos = _forceUpdateIos;
+          _origOptionalUpdateAndroid = _optionalUpdateAndroid;
+          _origOptionalUpdateIos = _optionalUpdateIos;
         });
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
-              'App versions saved as draft successfully. Don\'t forget to publish to Remote Config.',
-            ),
-          ),
+          const SnackBar(content: Text('App versions saved successfully.')),
         );
       }
     } catch (e) {
@@ -510,6 +705,47 @@ class _PreferencesSettingsPageState extends State<PreferencesSettingsPage> {
       }
     } finally {
       if (mounted) setState(() => _isSavingAppVersion = false);
+    }
+  }
+
+  Future<void> _saveVisibilitySettings() async {
+    setState(() => _isSavingVisibility = true);
+    try {
+      await FirebaseFirestore.instance
+          .collection('platform_settings')
+          .doc('general')
+          .set({
+            'free_mode_enabled_android': _freeModeAndroid,
+            'free_mode_enabled_ios': _freeModeIos,
+            'show_prices_android': _showPricesAndroid,
+            'show_prices_ios': _showPricesIos,
+            'show_payment_methods_android': _showPaymentMethodsAndroid,
+            'show_payment_methods_ios': _showPaymentMethodsIos,
+            'lastUpdated': FieldValue.serverTimestamp(),
+          }, SetOptions(merge: true));
+      if (mounted) {
+        setState(() {
+          _origFreeModeAndroid = _freeModeAndroid;
+          _origFreeModeIos = _freeModeIos;
+          _origShowPricesAndroid = _showPricesAndroid;
+          _origShowPricesIos = _showPricesIos;
+          _origShowPaymentMethodsAndroid = _showPaymentMethodsAndroid;
+          _origShowPaymentMethodsIos = _showPaymentMethodsIos;
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Visibility settings saved successfully'),
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Error saving visibility settings: $e')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isSavingVisibility = false);
     }
   }
 
@@ -559,7 +795,9 @@ class _PreferencesSettingsPageState extends State<PreferencesSettingsPage> {
           .doc('general')
           .set({
             'maintenanceMode': maintenanceMode,
+            'maintenance_mode': maintenanceMode,
             'maintenanceMessage': _maintenanceMessageController.text,
+            'maintenance_message': _maintenanceMessageController.text,
             'lastUpdated': FieldValue.serverTimestamp(),
           }, SetOptions(merge: true));
       if (mounted) {
@@ -661,7 +899,13 @@ class _PreferencesSettingsPageState extends State<PreferencesSettingsPage> {
 
   Widget _buildLeftColumn() {
     if (selectedTab == "Feature & Payment Configuration") {
-      return Column(children: [_buildPaymentSettingsCard()]);
+      return Column(
+        children: [
+          _buildPaymentSettingsCard(),
+          const SizedBox(height: 24),
+          _buildAppVisibilityCard(),
+        ],
+      );
     } else if (selectedTab == "App Version Management") {
       return Column(children: [_buildAppVersionManagementCard()]);
     } else if (selectedTab == "Maintenance Mode") {
@@ -1939,6 +2183,12 @@ class _PreferencesSettingsPageState extends State<PreferencesSettingsPage> {
             ],
           ),
           const SizedBox(height: 16),
+          _buildTextField(
+            'Android Compatibility Version (optional)',
+            _androidCompatibilityVersionController,
+            readOnly: !_can('edit'),
+          ),
+          const SizedBox(height: 16),
           Row(
             children: [
               Expanded(
@@ -2035,6 +2285,26 @@ class _PreferencesSettingsPageState extends State<PreferencesSettingsPage> {
             ],
           ),
           const SizedBox(height: 16),
+          _buildTextField(
+            'iOS Compatibility Version (optional)',
+            _iosCompatibilityVersionController,
+            readOnly: !_can('edit'),
+          ),
+          const SizedBox(height: 6),
+          const Text(
+            'Payment visibility is automatically controlled by comparing the installed app version with this compatibility version. Payments are hidden when both versions match.',
+            style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+          ),
+          const SizedBox(height: 6),
+          const Text(
+            'Example — Android Compatibility Version: 1.0.1\n'
+            '• Installed Android 1.0.0 → Payment UI visible.\n'
+            '• Installed Android 1.0.1 → Payment UI hidden.\n'
+            '• Installed Android 1.0.2 → Payment UI visible.\n'
+            'iOS operates independently using iOS Compatibility Version.',
+            style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+          ),
+          const SizedBox(height: 16),
           Row(
             children: [
               Expanded(
@@ -2122,6 +2392,160 @@ class _PreferencesSettingsPageState extends State<PreferencesSettingsPage> {
                         ),
                 label: Text(
                   _isSavingAppVersion ? 'Saving Draft...' : 'Save as Draft',
+                  style: const TextStyle(
+                    color: Colors.black,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 15,
+                  ),
+                ),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFFFFC107),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 20,
+                    vertical: 12,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildVisibilitySwitchRow(
+    String label,
+    String description,
+    bool value,
+    void Function(bool)? onChanged,
+  ) {
+    return Row(
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                label,
+                style: const TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                  color: Color(0xFF334155),
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                description,
+                style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+              ),
+            ],
+          ),
+        ),
+        Switch(
+          value: value,
+          onChanged: _can('edit') ? onChanged : null,
+          activeColor: const Color(0xFFFFC107),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildAppVisibilityCard() {
+    return _buildCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _buildSectionHeader(
+            'App Visibility & Payments',
+            'Hide amounts and payment navigation in the customer app, per platform.',
+            Icons.visibility_outlined,
+            const Color(0xFFEFF6FF),
+            const Color(0xFF1D4ED8),
+          ),
+          const SizedBox(height: 24),
+          const Text(
+            'Android Configuration',
+            style: TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.bold,
+              color: Color(0xFF0F172A),
+            ),
+          ),
+          const Divider(color: Color(0xFFE2E8F0)),
+          const SizedBox(height: 8),
+          _buildVisibilitySwitchRow(
+            'Free Mode Android',
+            'Show "Free" instead of the amount.',
+            _freeModeAndroid,
+            (val) => setState(() => _freeModeAndroid = val),
+          ),
+          _buildVisibilitySwitchRow(
+            'Show Prices Android',
+            'Turn off to hide amount/price text.',
+            _showPricesAndroid,
+            (val) => setState(() => _showPricesAndroid = val),
+          ),
+          _buildVisibilitySwitchRow(
+            'Show Payment Methods Android',
+            'Turn off to hide Book/Pay navigation in the service flow.',
+            _showPaymentMethodsAndroid,
+            (val) => setState(() => _showPaymentMethodsAndroid = val),
+          ),
+          const SizedBox(height: 24),
+          const Text(
+            'iOS Configuration',
+            style: TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.bold,
+              color: Color(0xFF0F172A),
+            ),
+          ),
+          const Divider(color: Color(0xFFE2E8F0)),
+          const SizedBox(height: 8),
+          _buildVisibilitySwitchRow(
+            'Free Mode iOS',
+            'Show "Free" instead of the amount.',
+            _freeModeIos,
+            (val) => setState(() => _freeModeIos = val),
+          ),
+          _buildVisibilitySwitchRow(
+            'Show Prices iOS',
+            'Turn off to hide amount/price text.',
+            _showPricesIos,
+            (val) => setState(() => _showPricesIos = val),
+          ),
+          _buildVisibilitySwitchRow(
+            'Show Payment Methods iOS',
+            'Turn off to hide Book/Pay navigation in the service flow.',
+            _showPaymentMethodsIos,
+            (val) => setState(() => _showPaymentMethodsIos = val),
+          ),
+          if (_can('edit') && hasVisibilityChanges) ...[
+            const SizedBox(height: 24),
+            Align(
+              alignment: Alignment.centerRight,
+              child: ElevatedButton.icon(
+                onPressed: _isSavingVisibility ? null : _saveVisibilitySettings,
+                icon:
+                    _isSavingVisibility
+                        ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(
+                            color: Colors.black,
+                            strokeWidth: 2,
+                          ),
+                        )
+                        : const Icon(
+                          Icons.save_outlined,
+                          color: Colors.black,
+                          size: 18,
+                        ),
+                label: Text(
+                  _isSavingVisibility ? 'Saving...' : 'Save Visibility Settings',
                   style: const TextStyle(
                     color: Colors.black,
                     fontWeight: FontWeight.bold,
